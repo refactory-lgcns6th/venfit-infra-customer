@@ -7,7 +7,8 @@ S := scripts/precheck
 ARGS := --env $(ENV) $(if $(DRY_RUN),--dry-run,)
 
 .PHONY: precheck-preflight precheck-bootstrap precheck-apply precheck-verify precheck-failover precheck-link \
-        precheck-permissions precheck-destroy precheck-leftovers precheck-dry-run
+        precheck-permissions precheck-destroy precheck-leftovers precheck-dry-run \
+        precheck-vpn-up precheck-vpn-test precheck-vpn-down
 
 precheck-preflight:   ; bash $(S)/00_preflight.sh $(ARGS)
 precheck-bootstrap:   ; bash $(S)/10_bootstrap.sh $(ARGS)
@@ -18,7 +19,14 @@ precheck-link:        ; bash $(S)/50_link.sh $(ARGS)
 precheck-permissions: ; bash $(S)/80_permissions.sh $(ARGS)
 precheck-destroy:     ; bash $(S)/90_destroy.sh $(ARGS)
 precheck-leftovers:   ; bash $(S)/99_leftovers.sh $(ARGS)
+# VPN만 따로 띄워 시험(사전 점검 전용): up → test(여러 번) → down
+precheck-vpn-up:      ; bash $(S)/35_vpn_lab.sh up $(ARGS)
+precheck-vpn-test:    ; bash $(S)/35_vpn_lab.sh test $(ARGS)
+precheck-vpn-down:    ; bash $(S)/35_vpn_lab.sh down $(ARGS)
 
 # 모든 스크립트를 dry-run으로(CI도 같은 것을 돈다)
 precheck-dry-run:
-	@for f in $(S)/[0-9]*.sh; do echo "== $$f"; bash $$f --env $(ENV) --dry-run --yes || exit 1; done
+	@for f in $(S)/[0-9]*.sh; do \
+	  case $$f in *35_vpn_lab.sh) [ "$(ENV)" = precheck ] || continue; acts="up test down" ;; *) acts="-" ;; esac; \
+	  for a in $$acts; do [ "$$a" = - ] && a=; echo "== $$f $$a"; bash $$f $$a --env $(ENV) --dry-run --yes || exit 1; done; \
+	done

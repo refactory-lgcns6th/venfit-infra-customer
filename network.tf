@@ -37,7 +37,7 @@ module "vpc" {
   create_flow_log_cloudwatch_log_group            = var.enable_flow_logs
   create_flow_log_cloudwatch_iam_role             = var.enable_flow_logs
   flow_log_traffic_type                           = "ALL"
-  flow_log_max_aggregation_interval               = 600
+  flow_log_max_aggregation_interval               = var.enable_vpn_probe ? 60 : 600 # VPN 시험 때는 1분 단위로 빨리 본다
   flow_log_cloudwatch_log_group_retention_in_days = var.log_retention_days
   vpc_flow_log_tags                               = { Component = "security" }
 

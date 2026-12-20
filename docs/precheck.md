@@ -131,18 +131,32 @@
 | Bedrock 호출 | `precheck-results/precheck/bedrock.log`. AccessDenied면 모델 사용 신청 또는 IAM(bedrock.tf "확인 필요") |
 | 허용 안 한 모델 거부 | 같은 로그. 거부되지 않으면 에이전트 정책에 넓은 허용이 섞였다 |
 | VPN 터널 | 시연 EC2 `/var/log/venfit-demo-onprem.log`(SSM 셸), `sudo ipsec statusall` |
-| ERP 어댑터 → 시연 ERP | VPN 터널, 시연 EC2 보안 그룹, `docker ps`(ERP 빌드에 10분쯤) |
+| ERP 어댑터 → 시연 ERP | 시연 EC2 `systemctl status venfit-demo.service`, `docker ps -a`(ERP 빌드에 10분쯤). master 컨테이너가 Exited(2)면 `docker logs`에 `run.py: Permission denied`인지(12/19 원인: 코드를 umask 077로 받음, 12/20 고침) |
 | 네트워크 정책 | `precheck-results/precheck/netpol.log`. 허용 파드도 못 닿으면 서버 파드(`kubectl -n precheck-netpol describe pod netpol-server`). 막혀야 할 파드가 닿으면 VPC CNI 애드온 설정 `enableNetworkPolicy`(eks.tf)와 `kubectl -n kube-system get ds aws-node`의 네트워크 정책 에이전트 컨테이너 |
 | ECR 푸시 | `kubectl -n cicd logs precheck-ecr-push -c login`(IRSA), `-c push`(저장소 이름, 태그 중복) |
 | BuildKit 빌드 | `precheck-results/precheck/build.log`, `kubectl -n cicd describe pod precheck-build`. `newuidmap`·`user namespace` 오류면 노드의 사용자 이름공간 설정, `read-only file system`이면 `build.yaml`과 `eks_addons.tf` 빌드 컨테이너의 `readOnlyRootFilesystem`을 false로 바꿔 다시 본다(Trivy KSV-0014 예외를 이유와 함께 `.trivyignore`에) |
 | Argo CD 테스트 앱 | `kubectl -n argocd describe application precheck-app`(main에 `precheck/manifests/argocd-app`이 있는지) |
 | 내부 ALB | `kubectl -n kube-system logs deploy/aws-load-balancer-controller`(서브넷 태그, IRSA) |
-| 시연 EC2 → 내부 ALB | VPN 경로 전파, ALB 보안 그룹이 `onprem_cidr`을 받는지 |
+| 시연 EC2 → 내부 ALB | 결과의 DNS 칸이 비었으면 새 ALB 주소가 아직 조회되지 않은 것(verify가 3분까지 다시 부른다). 그다음 VPN 경로 전파, ALB 보안 그룹이 `onprem_cidr`을 받는지 |
 | CloudTrail | 15분쯤 늦게 보인다. 다시 돌린다 |
 | 스케줄 수동 실행 | ASG 활동 기록, RDS 이벤트(Aurora 클러스터 시작은 인스턴스 3개가 다 켜질 때까지 10분 남짓) |
 | Aurora writer·reader 접속 | `kubectl -n venfit-app logs precheck-db-reach`, DB 보안 그룹(노드 보안 그룹에서 5432), `aws rds describe-db-clusters` 상태 |
 | Elasticsearch 3노드 | `kubectl -n observability describe elasticsearch precheck-es`, 파드 Pending이면 노드 메모리(2Gi × 3)·gp3 볼륨 영역, `kubectl -n elastic-system logs sts/eck-operator`. `ImagePullBackOff`(not found)면 그 버전 이미지가 레지스트리에 없다(12/19의 9.6.1). preflight 7번이 미리 본다 |
 | VPN 너머 시험(ERP, 시연 EC2 → ALB) | verify가 시연 EC2에서 모은 `precheck-results/<환경>/demo-onprem-diag.log`를 본다: `ipsec statusall`(터널 1 ESTABLISHED·INSTALLED), `ip xfrm policy`(10.40 ↔ 10.30), `docker ps`(ERP 컨테이너), 부팅 로그. VPN 터널은 1개 UP이 정상(터널 2 대기) |
+
+### VPN만 따로 시험하기 (`35_vpn_lab.sh`)
+
+EKS·Aurora·ES 없이 VPC·VPN·시연 EC2와 고객사 VPC 안 시험 EC2(t3.micro, 8080)만 만들어 VPN 양쪽 방향을 본다. 시간당 약 0.4 USD, 만들기 6분 + 시연 EC2 첫 부팅 10~15분.
+
+```
+AWS_PROFILE=<프로필> make precheck-vpn-up     # -target plan → 확인 → apply (enable_vpn_probe=true)
+AWS_PROFILE=<프로필> make precheck-vpn-test   # 여러 번 돌려도 된다. 진단은 precheck-results/precheck/vpn-lab/
+AWS_PROFILE=<프로필> make precheck-vpn-down   # 같은 대상만 지운다(본체가 state에 있으면 멈춘다)
+```
+
+진단 파일: 터널 상태(`telemetry.txt`), 터널 지표(`metric-TunnelData*.txt`), VPN 터널 로그(`tunnel-log.txt`, 로그 그룹 `/aws/vpn/<이름>`), 경로 표(`route-tables.json`), 흐름 로그(`flow-log.txt`, 시험 때는 1분 단위), 시연 EC2 안(`demo-diag.txt`: xfrm, 경로, iptables, docker), 시험 EC2 안(`probe-diag.txt`).
+
+12/20 결과: VPN·경로는 정상(양쪽 ping·HTTP 성공). 12/19 ERP 실패는 ERP 컨테이너가 안 떠서였다(위 표). 시연 EC2 → 내부 ALB 000은 VPN 문제가 아니어서 ALB 주소 조회 지연으로 보고 다시 부르게 했다.
 | Kibana | `kubectl -n observability describe kibana precheck-kb`, ES가 green인지 먼저 본다 |
 | apply 2-addons `mservice.elbv2.k8s.aws` 웹훅 오류 | ALB 컨트롤러가 준비되기 전에 다른 차트가 Service를 만들었다(PR #103에서 순서를 걸었다). `make precheck-apply`를 다시 돌리면 애드온이 있을 때 1-cluster를 건너뛰고 2-addons만 한다 |
 | Valkey | `kubectl -n venfit-agent logs precheck-valkey-check`, `describe pod precheck-valkey`(Docker Hub 이미지 받기, NAT) |
