@@ -275,12 +275,13 @@ if ! dry_skip "시연 EC2 -> 내부 ALB"; then
     if [ "$(grep -oE '[1-5][0-9]{2}' <<< "$codes" | wc -l)" -eq 2 ]; then result "시연 EC2 안 ERP 2종" PASS "응답 ${codes}"
     else result "시연 EC2 안 ERP 2종" FAIL "응답 ${codes:-없음}: 시연 EC2 docker ps, /var/log/venfit-demo-onprem.log"; fi
   else
-    # 새 ALB 주소(DNS)는 만들어진 뒤 몇 분 동안 조회되지 않을 수 있어 3분까지 다시 부른다.
-    # 12/19에는 한 번만 불러 000(연결 못 함)으로 FAIL이 났다. 12/20 VPN 시험에서 VPN·경로는 정상임을 확인했다.
+    # 새 ALB 주소(DNS)는 만들어진 뒤 몇 분 동안 조회되지 않을 수 있어 10분까지 다시 부른다.
+    # 12/19에는 한 번만 불러 000(연결 못 함)으로 FAIL이 났다. 12/20 VPN 시험에서 VPN·경로는 정상임을 확인했고,
+    # 12/20 verify에서는 3분 동안 주소가 조회되지 않았다가 그 뒤 HTTP 200이 나왔다.
     cid=$(aws ssm send-command --instance-ids "$DEMO_ID" --document-name AWS-RunShellScript \
-          --parameters "commands=[\"for i in \$(seq 1 18); do c=\$(curl -s -o /dev/null -w %{http_code} --max-time 8 http://${ALB}/); [ \\\"\$c\\\" = 200 ] && break; sleep 10; done; echo \$c; getent hosts ${ALB} | head -1\"]" \
+          --parameters "commands=[\"for i in \$(seq 1 60); do c=\$(curl -s -o /dev/null -w %{http_code} --max-time 8 http://${ALB}/); [ \\\"\$c\\\" = 200 ] && break; sleep 10; done; echo \$c; getent hosts ${ALB} | head -1\"]" \
           --query 'Command.CommandId' --output text)
-    for _ in $(seq 1 25); do
+    for _ in $(seq 1 70); do
       sleep 10
       st=$(aws ssm get-command-invocation --command-id "$cid" --instance-id "$DEMO_ID" --query Status --output text 2>/dev/null || true)
       case "$st" in Success|Failed|TimedOut|Cancelled) break ;; esac
