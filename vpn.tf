@@ -36,7 +36,36 @@ resource "aws_vpn_connection" "this" {
   local_ipv4_network_cidr  = var.onprem_cidr # 고객 게이트웨이(온프레미스) 쪽
   remote_ipv4_network_cidr = var.vpc_cidr    # AWS 쪽
 
+  # 터널 로그: 터널이 UP인데 통신이 안 될 때(12/19 사전 점검) 협상·트래픽 선택기 문제를 여기서 본다
+  dynamic "tunnel1_log_options" {
+    for_each = var.enable_vpn_tunnel_logs ? [1] : []
+    content {
+      cloudwatch_log_options {
+        log_enabled       = true
+        log_group_arn     = aws_cloudwatch_log_group.vpn[0].arn
+        log_output_format = "json"
+      }
+    }
+  }
+  dynamic "tunnel2_log_options" {
+    for_each = var.enable_vpn_tunnel_logs ? [1] : []
+    content {
+      cloudwatch_log_options {
+        log_enabled       = true
+        log_group_arn     = aws_cloudwatch_log_group.vpn[0].arn
+        log_output_format = "json"
+      }
+    }
+  }
+
   tags = { Name = "${local.name}-vpn", Component = "vpn" }
+}
+
+resource "aws_cloudwatch_log_group" "vpn" {
+  count             = var.enable_vpn && var.enable_vpn_tunnel_logs ? 1 : 0
+  name              = "/aws/vpn/${local.name}"
+  retention_in_days = var.log_retention_days
+  tags              = { Component = "vpn" }
 }
 
 resource "aws_vpn_connection_route" "onprem" {

@@ -57,6 +57,18 @@ variable "onprem_cidr" {
   default     = "10.40.0.0/16"
 }
 
+variable "enable_vpn_tunnel_logs" {
+  description = "VPN 터널 로그(IKE·IPsec 협상, 끊김 이유)를 CloudWatch Logs에 남긴다(보관 log_retention_days)"
+  type        = bool
+  default     = true
+}
+
+variable "enable_vpn_probe" {
+  description = "사전 점검 전용: 고객사 VPC 프라이빗 서브넷에 VPN 시험용 작은 EC2(t3.micro, 8080 응답)를 만든다. EKS 없이 VPN 양쪽 방향을 시험한다(scripts/precheck/35_vpn_lab.sh)"
+  type        = bool
+  default     = false
+}
+
 variable "customer_gateway_ip" {
   description = "실제 고객사 VPN 장비의 공인 IP. 시연이면 비워 두고 시연 EC2의 EIP를 쓴다"
   type        = string

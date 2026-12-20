@@ -275,13 +275,20 @@ if ! dry_skip "시연 EC2 -> 내부 ALB"; then
     if [ "$(grep -oE '[1-5][0-9]{2}' <<< "$codes" | wc -l)" -eq 2 ]; then result "시연 EC2 안 ERP 2종" PASS "응답 ${codes}"
     else result "시연 EC2 안 ERP 2종" FAIL "응답 ${codes:-없음}: 시연 EC2 docker ps, /var/log/venfit-demo-onprem.log"; fi
   else
+    # 새 ALB 주소(DNS)는 만들어진 뒤 몇 분 동안 조회되지 않을 수 있어 3분까지 다시 부른다.
+    # 12/19에는 한 번만 불러 000(연결 못 함)으로 FAIL이 났다. 12/20 VPN 시험에서 VPN·경로는 정상임을 확인했다.
     cid=$(aws ssm send-command --instance-ids "$DEMO_ID" --document-name AWS-RunShellScript \
-          --parameters "commands=[\"curl -s -o /dev/null -w %{http_code} --max-time 10 http://${ALB}/\"]" \
+          --parameters "commands=[\"for i in \$(seq 1 18); do c=\$(curl -s -o /dev/null -w %{http_code} --max-time 8 http://${ALB}/); [ \\\"\$c\\\" = 200 ] && break; sleep 10; done; echo \$c; getent hosts ${ALB} | head -1\"]" \
           --query 'Command.CommandId' --output text)
-    sleep 15
-    code=$(aws ssm get-command-invocation --command-id "$cid" --instance-id "$DEMO_ID" --query 'StandardOutputContent' --output text 2>/dev/null)
+    for _ in $(seq 1 25); do
+      sleep 10
+      st=$(aws ssm get-command-invocation --command-id "$cid" --instance-id "$DEMO_ID" --query Status --output text 2>/dev/null || true)
+      case "$st" in Success|Failed|TimedOut|Cancelled) break ;; esac
+    done
+    out=$(aws ssm get-command-invocation --command-id "$cid" --instance-id "$DEMO_ID" --query 'StandardOutputContent' --output text 2>/dev/null)
+    code=$(head -1 <<< "$out")
     if [ "$code" = "200" ]; then result "시연 EC2 -> VPN -> 내부 ALB" PASS "HTTP 200"
-    else result "시연 EC2 -> VPN -> 내부 ALB" FAIL "응답 ${code:-없음} (진단: ${RESULTS_DIR}/demo-onprem-diag.log)"; demo_diag; fi
+    else result "시연 EC2 -> VPN -> 내부 ALB" FAIL "응답 ${code:-없음}, DNS $(sed -n 2p <<< "$out" | cut -c1-40) (000이고 DNS가 비면 주소 조회 실패. 진단: ${RESULTS_DIR}/demo-onprem-diag.log)"; demo_diag; fi
   fi
   ping=$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=${DEMO_ID}" --query 'InstanceInformationList[0].PingStatus' --output text)
   if [ "$ping" = "Online" ]; then

@@ -81,11 +81,17 @@ mkdir -p /opt/venfit-demo
 # ---------- 시연 ERP 2종 ----------
 # (1) 이미지가 비어 있는 회사: venfit-mock-erp/mock_companies에서 그 회사 서비스만 빌드해 띄운다
 %{ if length(erp_build_companies) > 0 ~}
-if [ ! -d /opt/venfit-demo/erp/.git ]; then
-  git clone "${erp_repo_url}" /opt/venfit-demo/erp
-fi
-git -C /opt/venfit-demo/erp fetch --all --tags
-git -C /opt/venfit-demo/erp checkout --detach "${erp_git_ref}"
+# 코드는 umask 022로 받는다. 위 umask 077 그대로 받으면 파일이 600(root만 읽기)이 되고,
+# 이미지 안에서 root가 아닌 사용자(erp)로 도는 ERP가 run.py를 못 읽고 꺼진다(12/19 사전 점검 실패 원인, 12/20 VPN 시험에서 확인).
+(
+  umask 022
+  if [ ! -d /opt/venfit-demo/erp/.git ]; then
+    git clone "${erp_repo_url}" /opt/venfit-demo/erp
+  fi
+  git -C /opt/venfit-demo/erp fetch --all --tags
+  git -C /opt/venfit-demo/erp checkout --detach "${erp_git_ref}"
+)
+chmod 755 /opt/venfit-demo
 
 # compose가 읽는 .env (API 키는 기본값 대신 Secrets Manager 값)
 cat > /opt/venfit-demo/erp/mock_companies/.env <<EOF

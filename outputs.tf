@@ -140,3 +140,18 @@ output "cloudtrail_arn" {
   description = "권한 목록 뽑기(IAM Access Analyzer 정책 생성)에 쓰는 트레일"
   value       = one(aws_cloudtrail.this[*].arn)
 }
+
+output "vpn_probe_instance_id" {
+  description = "사전 점검 VPN 시험 EC2 ID(enable_vpn_probe일 때만)"
+  value       = one(aws_instance.vpn_probe[*].id)
+}
+
+output "vpn_probe_private_ip" {
+  description = "사전 점검 VPN 시험 EC2 사설 IP(enable_vpn_probe일 때만)"
+  value       = one(aws_instance.vpn_probe[*].private_ip)
+}
+
+output "vpn_tunnel_log_group" {
+  description = "VPN 터널 로그 그룹 이름(enable_vpn_tunnel_logs일 때만)"
+  value       = one(aws_cloudwatch_log_group.vpn[*].name)
+}
