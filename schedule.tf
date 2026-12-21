@@ -123,11 +123,11 @@ data "aws_iam_policy_document" "work_hours_scheduler_assume" {
       variable = "aws:SourceAccount"
       values   = [local.account_id]
     }
-    # 이 프로젝트의 스케줄(기본 그룹, 이름 "${local.name}-...")만 역할을 쓸 수 있다
+    # 이 계정 기본 스케줄 그룹의 스케줄만 역할을 쓸 수 있다. Scheduler가 넘기는 aws:SourceArn은 스케줄이 아니라 스케줄 그룹 ARN이다
     condition {
       test     = "ArnLike"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:scheduler:${var.region}:${local.account_id}:schedule/default/${local.name}-*"]
+      values   = ["arn:aws:scheduler:${var.region}:${local.account_id}:schedule-group/default"]
     }
   }
 }
