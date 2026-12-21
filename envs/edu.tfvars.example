@@ -10,13 +10,12 @@ budget_emails = ["TODO(사람)"]
 # TODO(사람): kubectl 접속을 허용할 팀 공인 IP 목록(각 /32). https://checkip.amazonaws.com
 eks_public_endpoint_cidrs = ["TODO(사람)/32"]
 
-budget_limit_usd   = 270 # 신청서 v17 264.44 USD. 50·80·100% 알림
+budget_limit_usd   = 270 # 신청서 v20 254.65 USD. 50·80·100% 알림
 install_k8s_addons = true
 
-# 1/12~1/15 Spot 6대. 1/15(금) 18:00 노드가 0대가 된 뒤 대수를 옮겨(0 / 6) apply.
-# 노드 그룹은 교체되지 않고 다음 평일 08:50 스케줄이 온디맨드 6대로 올린다 (README "Spot → 온디맨드 전환")
-node_spot_count      = 6
-node_on_demand_count = 0
+# 주차(phase.tf). 1/12~1/15는 1(Spot 6대, NAT 1개, Aurora 2개, Neptune 1개).
+# 1/15(금) 16시에 2로 바꿔 apply(온디맨드 6대, NAT 3개, Aurora·Neptune 3개씩). README "1/15 주차 전환"
+phase = 1
 
 # 시연·리허설 날 늦게 끄기(그 날 전에 apply). 신청서 연장 합계 18시간
 # work_hours_late_stops = { "2027-01-21" = "20:00" }

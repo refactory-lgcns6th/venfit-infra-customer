@@ -69,7 +69,7 @@ PYEOF
   if "$PY" -c "import ast,sys; z=ast.literal_eval(sys.argv[1]); sys.exit(0 if len(z)==3 and set(z.values())=={2} else 1)" "$zones"; then
     result "영역 분포" PASS "$zones"; else result "영역 분포" FAIL "$zones (영역마다 2대가 아니다)"; fi
   case "$oses" in *"Amazon Linux 2023"*) result "노드 AMI" PASS "$oses" ;; *) result "노드 AMI" FAIL "$oses" ;; esac
-  result "구매 방식" PASS "$caps (envs/${ENV_NAME}.tfvars node_spot_count·node_on_demand_count와 같은지 본다)"
+  result "구매 방식" PASS "$caps (envs/${ENV_NAME}.tfvars phase와 같은지 본다: 1이면 SPOT, 2이면 ON_DEMAND)"
 fi
 
 if ! dry_skip "EKS 애드온"; then

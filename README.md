@@ -15,8 +15,9 @@
 | `security.tf` | CloudTrail(S3 + CloudWatch Logs), GuardDuty, AWS Backup(Aurora 클러스터, 보관소 잠금) | 항목별 `enable_*`(기본 true, `enable_guardduty`만 false) |
 | `alerts.tf` | GuardDuty 탐지(심각도 7 이상)·Backup 실패 → EventBridge API 대상 → Slack 수신 웹훅 | `aws_alert_slack_webhook_url`(tfvars에만, 비우면 안 만듦) |
 | `vpn.tf` | 고객 게이트웨이, Site-to-Site VPN(정적 경로), 터널 정보 비밀 값 | `enable_vpn`(기본 true) |
-| `demo_onprem.tf` | 시연용 온프레미스: VPC, EIP, EC2 t3.large(strongSwan + ERP 2종 + Keycloak + 메일 서버), 시연용 비밀 값. 팀원은 SSM 포트 포워딩으로 접속 | `enable_demo_onprem`(기본 true) |
-| `eks.tf` | EKS 1.35(VPC CNI 네트워크 정책 켬) + 관리형 노드 그룹(AL2023, t3.large 6대, 영역마다 2대. 1/12~1/15 Spot, 1/16~1/22 온디맨드) | 3개 영역 이중화(`nat_per_az` 기본 true, Aurora `db_reader_count` 기본 2) |
+| `demo_onprem.tf` | 시연용 온프레미스: VPC, EIP, EC2 t3.medium(strongSwan + ERP 2종 + Keycloak + 메일 서버), 시연용 비밀 값. 팀원은 SSM 포트 포워딩으로 접속 | `enable_demo_onprem`(기본 true) |
+| `eks.tf` | EKS 1.35(VPC CNI 네트워크 정책 켬) + 관리형 노드 그룹(AL2023, 6대, 영역마다 2대. 1주차 Spot t3.large·t3a.large, 2주차 온디맨드 t3a.large) | 주차는 `phase`(`phase.tf`): 1 = 1주차, 2 = 2주차 |
+| `phase.tf` | 주차 변수 하나로 Aurora reader(b / b·c), Neptune replica(없음 / b·c), NAT(a 1개 / 영역마다), 노드 대수(Spot 6 / 온디맨드 6)를 함께 바꾼다 | 1→2→1로 바꿔도 남는 인스턴스는 다시 만들어지지 않는다 |
 | `eks_addons.tf` | ALB 컨트롤러, External Secrets, EBS CSI + gp3 StorageClass, Argo CD(`argocd`), Jenkins(`cicd`) | `install_k8s_addons = true`일 때 |
 | `schedule.tf` | 평일 근무시간 스케줄: 노드 ASG 예약 조정, Aurora 클러스터·시연 EC2 시작·중지. 날짜별 늦은 중지, 사전 점검 일회성 시험 | `enable_work_hours_schedule`(기본 true), `work_hours_late_stops`, `work_hours_period`, `work_hours_test`(기본 null) |
 | `irsa.tf` | 파드별 IAM 역할: 에이전트(Bedrock Haiku 5.5만), 백엔드(SQS·S3·감사 로그), 동기화(S3), Elasticsearch 스냅샷(S3), Grafana(CloudWatch 지표), 네임스페이스별 비밀 값 읽기, EBS CSI, Jenkins 푸시(ECR·SBOM) | 아래 "네임스페이스와 서비스 계정" |
@@ -61,7 +62,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
   - Billing 콘솔에서 비용 할당 태그 `Component`를 활성화한다(아래 "비용").
   - 비밀 값 넣기(콘솔이나 CLI): `venfit-customer-a/erp`(시연이면 아래 "벤핏(BE) 연결 값"), `central`, `web-search`, `slack`
   - VPN 터널 확인: VPC 콘솔 → Site-to-Site VPN 연결에서 터널이 UP인지 본다(근무시간에만, 시연 EC2가 켜져 있을 때).
-- 1/15(금) 18:00 노드가 0대가 된 뒤 대수를 옮긴다(`node_spot_count = 0`, `node_on_demand_count = 6`) → PR에서 plan 확인 → 사람이 apply(아래 "Spot → 온디맨드 전환"). 1/23에 전체 삭제한다.
+- 1/15(금) 16시에 `phase`를 2로 바꿔 apply한다(아래 "1/15 주차 전환"). 1/23에 전체 삭제한다.
 - 모든 변수 설명은 `terraform.tfvars.example`과 `variables.tf`에 있다.
 
 ## 네임스페이스와 서비스 계정 (아키텍처 v2.0)
@@ -180,7 +181,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 
 ### 시연: 시연용 VPC의 EC2가 고객사 전산실 (아키텍처 v2.2)
 
-같은 계정에 만든 시연용 VPC(`onprem_cidr`, 기본 10.40.0.0/16)가 온프레미스 역할을 한다. EC2 1대(`demo_instance_type`, 기본 t3.large, Ubuntu 24.04, 디스크 gp3 40GB)에 네 가지를 docker compose로 올린다.
+같은 계정에 만든 시연용 VPC(`onprem_cidr`, 기본 10.40.0.0/16)가 온프레미스 역할을 한다. EC2 1대(`demo_instance_type`, 기본 t3.medium(작업 지시 v9), 2 vCPU·4 GiB, Ubuntu 24.04, 디스크 gp3 40GB)에 네 가지를 docker compose로 올린다.
 
 - strongSwan: 회사 VPN 장비. EIP가 회사 VPN 장비의 고정 공인 IP 역할을 한다.
 - 가상 고객사 ERP 2종: 도담(`dodam`), VDF(`vdf`). **벤핏 하나가 ERP 연동 설정만 바꿔 도담과 VDF를 차례로 시험한다**(벤핏을 두 번 설치하지 않는다).
@@ -236,46 +237,65 @@ EC2 셸이 필요하면 `aws ssm start-session --target $ID`.
 ## 운영 시간
 
 - AWS 사용 기간은 **1/12(화)~1/22(금)**이다. 1/23(토)에 전부 삭제한다. 그 전 개발과 E2E는 각자 노트북에서 docker compose로 한다.
-- 노드, Aurora 클러스터, 시연 EC2는 **평일 09:00~18:00(Asia/Seoul)에만** 켠다. 밤·주말에는 노드 0대, Aurora 중지, 시연 EC2 중지.
+- 노드, Aurora 클러스터, Neptune 클러스터, 시연 EC2는 **평일 09:00~18:00(Asia/Seoul)에만** 켠다. 밤·주말에는 노드 0대, Aurora·Neptune 중지, 시연 EC2 중지.
   - 노드: 평일 08:50 desired 6, 18:00 desired 0 (ASG 예약 조정)
-  - Aurora(클러스터 단위)·시연 EC2: 평일 08:40 시작, 18:00 중지 (EventBridge Scheduler)
-- EKS 컨트롤 플레인, NAT 3개, ALB, VPN은 1/12~1/22 동안 계속 켜 둔다.
+  - Aurora·Neptune(클러스터 단위)·시연 EC2: 평일 08:40 시작, 18:00 중지 (EventBridge Scheduler)
+- EKS 컨트롤 플레인, NAT(1주차 1개, 2주차 3개), ALB, VPN은 1/12~1/22 동안 계속 켜 둔다.
 - **시연·리허설 날 늦게 끄기**: `envs/edu.tfvars`에 `work_hours_late_stops = { "2027-01-21" = "20:00" }`처럼 날짜와 중지 시각을 적고 **그 날 전에** apply한다. 그 날짜는 18:00 중지에서 빠지고(정기 중지가 `work_hours_period` 평일의 날짜 목록이 된다) 적은 시각에 노드·Aurora·시연 EC2가 멈춘다. 비우면 매일 18:00. 사용 신청서 v17의 99시간 = 평일 9일 × 9시간(81) + 시연 연장 18시간.
 - 이 기간에는 평일 공휴일이 없다. 하루를 통째로 쉬면 아침에 사람이 끈다.
   ```
   aws autoscaling set-desired-capacity --auto-scaling-group-name <ASG 이름> --desired-capacity 0
   aws rds stop-db-cluster --db-cluster-identifier venfit-customer-a-db
+  aws neptune stop-db-cluster --db-cluster-identifier venfit-customer-a-graph
   ```
-- 중지한 Aurora 클러스터는 7일이 지나면 AWS가 자동으로 다시 켠다. 기간이 11일이라 평일 스케줄이 돌면 문제없다.
+- 중지한 Aurora·Neptune 클러스터는 7일이 지나면 AWS가 자동으로 다시 켠다. 기간이 11일이라 평일 스케줄이 돌면 문제없다.
 
-### 3개 영역 이중화 (처음부터 켬)
+### 주차별 구성 (`phase`, 작업 지시 v9)
 
-영역 하나가 멈춰도 남은 두 영역이 전부를 받게 처음부터 이중화해 둔다.
+1주차(1/12~15)는 기능 시험이라 비용을 줄이고, 2주차(1/18~22)는 장애 시험·시연이라 3개 영역 모두 이중화한다. `envs/edu.tfvars`의 `phase` 하나로 함께 바뀐다(`phase.tf`).
 
-| 자원 | 구성 | 끄는 변수 |
+| 자원 | `phase = 1` (1주차) | `phase = 2` (2주차) |
 |---|---|---|
-| 노드 | t3.large 6대, 영역마다 2대. 영역 하나가 멈추면 남은 4대가 전부를 받는다. Spot·온디맨드 그룹 두 개에 나눠 둔다 | `node_spot_count`·`node_on_demand_count` |
-| NAT | 영역마다 1개(3개, 공인 IP도 3개). 각 영역은 자기 NAT로 나간다 | `nat_per_az = false`(a에 1개) |
-| DB | Aurora writer(a) + reader(b, c). writer가 죽으면 reader가 30초 안팎에 승격. 저장소는 3개 영역 자동 복제 | `db_reader_count = 0`(writer 하나) |
-| 검색·로그 | Elasticsearch 3노드(영역마다 1, 복제본 1개). venfit-deploy | - |
+| 노드 | Spot 6대(t3.large·t3a.large), 영역마다 2대 | 온디맨드 6대(t3a.large), 영역마다 2대 |
+| NAT | a 1개. b·c 프라이빗 서브넷도 NAT a로 나간다 | 영역마다 1개(공인 IP도 3개), 각자 NAT로 |
+| Aurora | writer(a) + reader(b) | + reader(c) |
+| Neptune | primary(a) | + replica(b, c) |
+| 검색·로그 | Elasticsearch 3노드(영역마다 1, 복제본 1개). venfit-deploy | 같음 |
 
-- 끄는 변수는 사전 점검이나 비용 절감 때만 쓴다. 본 배포는 기본값(켬) 그대로 둔다.
-- `terraform output ha_status`로 NAT 개수(3), Aurora 인스턴스 영역(a·b·c), 노드 그룹별 대수(합계 6), 노드 서브넷(영역마다 1개)을 확인한다.
+- `terraform output ha_status`로 주차, NAT 개수, Aurora·Neptune 인스턴스 영역, 노드 그룹별 대수(합계 6), 노드 서브넷을 확인한다.
+- 노드 그룹은 처음부터 두 개다(`spot`, `on_demand`). 구매 방식은 그룹마다 고정이라 **노드 그룹이 다시 만들어지지 않는다.** 대수만 옮긴다. 안 쓰는 그룹도 08:50·18:00 예약을 0으로 남긴다.
+- 1→2→1로 바꿔도 남는 인스턴스가 다시 만들어지지 않는다. reader·replica는 영역 키(`b`, `c`)가 주소이고, NAT는 a가 언제나 `[0]`이다. 근거는 `phase.tf` 머리 주석에 있다.
 
 미리 확인 (계정을 받으면, `scripts/precheck/00_preflight.sh`)
 - 온디맨드 vCPU 한도 16 이상: 노드 6대 × 2 vCPU = 12 + 시연 EC2 2 = 14. Service Quotas의 "Running On-Demand Standard instances".
 - Spot vCPU 한도 12 이상: 노드 6대 × 2. "All Standard Spot Instance Requests".
-- EIP 한도(기본 5)가 NAT 3개 + 시연 EC2 1개를 담을 수 있는지.
-- a·b·c 모두에서 t3.large를 띄울 수 있는지. 안 되는 영역이 있으면 `azs`에서 그 영역을 d로 바꾼다.
+- EIP 한도(기본 5)가 NAT 3개 + 시연 EC2 1개를 담을 수 있는지(2주차).
+- a·b·c 모두에서 t3.large·t3a.large를 띄울 수 있는지. 안 되는 영역이 있으면 `azs`에서 그 영역을 d로 바꾼다.
 
-### Spot → 온디맨드 전환 (1/15 금요일 저녁)
+### 1/15 주차 전환 (1/15 금요일 16시, 사람이 apply)
 
-- 1/12~1/15는 Spot(`t3.large`, `t3a.large`), 1/16~1/22는 온디맨드로 운영한다.
-- 노드 그룹은 처음부터 두 개다: `spot`(SPOT, `t3.large`·`t3a.large`)과 `on_demand`(ON_DEMAND, `t3.large`). 구매 방식은 그룹마다 고정이라 **노드 그룹이 다시 만들어지지 않는다.** 대수만 옮긴다.
-  1. 1/15(금) 18:00 스케줄이 노드를 0대로 내린 뒤 `envs/edu.tfvars`에 `node_spot_count = 0`, `node_on_demand_count = 6` → PR에서 plan 확인(바뀌는 것은 ASG 예약 조정 `nodes_*_up`의 desired 값뿐) → 사람이 main에서 apply.
-  2. 모듈이 노드 그룹의 desired 변경을 무시하므로, 그 자리에서 노드가 뜨지는 않는다. 다음 평일 08:50 예약 조정이 새 대수로 올린다.
-  3. 1/18(월) 08:50에 온디맨드 6대가 뜨는지 확인한다(`kubectl get nodes -L eks.amazonaws.com/capacityType`).
-- Spot을 못 얻은 영역이 있으면 6대가 고르게 나뉘지 않을 수 있다. `kubectl get nodes -L topology.kubernetes.io/zone`으로 본다.
+Aurora와 Neptune은 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그래서 켜져 있는 16시에 apply하고, 복제본이 다 뜬 뒤 18시 스케줄로 멈춘다.
+
+1. `envs/edu.tfvars`에서 `phase = 2`로 바꾸는 PR을 올리고 plan을 검토한다. 기대하는 plan은 아래와 같다.
+   - 더해짐: Neptune replica `b`·`c`, Aurora reader `c`, NAT·EIP·프라이빗 라우팅 테이블·NAT 경로 `[1]`·`[2]`
+   - 그 자리에서 바뀜: b·c 서브넷의 라우팅 테이블 연결, 라우팅 테이블 a의 이름표, ASG 예약 조정의 desired 값
+   - **replace·destroy는 0이어야 한다.** 있으면 apply하지 않는다.
+2. 16시에 main에서 Run workflow로 apply한다. 그다음 복제본이 `available`이 될 때까지 기다린다(보통 10~20분).
+   ```
+   aws rds describe-db-instances --query "DBInstances[?starts_with(DBInstanceIdentifier,'venfit-customer-a-')].[DBInstanceIdentifier,Engine,AvailabilityZone,DBInstanceStatus]" --output table
+   ```
+3. 확인 목록
+   - Aurora 인스턴스 3개(a·b·c), Neptune 인스턴스 3개(a·b·c)가 모두 available인지 본다(위 명령).
+   - NAT 3개가 있는지 본다: `aws ec2 describe-nat-gateways --filter Name=tag:Project,Values=venfit Name=state,Values=available --query "NatGateways[].[SubnetId,State]"`
+   - b·c 서브넷이 각자 NAT로 나가는지 본다: `aws ec2 describe-route-tables --filter Name=tag:Project,Values=venfit --query "RouteTables[].[Tags[?Key=='Name']|[0].Value,Routes[?DestinationCidrBlock=='0.0.0.0/0'].NatGatewayId|[0]]"`. 프라이빗 라우팅 테이블 3개가 서로 다른 NAT를 가리켜야 한다.
+   - 온디맨드 노드 6대를 확인한다. 모듈이 노드 그룹의 desired 변경을 무시하므로 apply만으로는 노드가 바뀌지 않는다. 그 자리에서 보려면 사람이 두 ASG 대수를 옮긴다(`terraform output node_asg_names`).
+     ```
+     aws autoscaling set-desired-capacity --auto-scaling-group-name <on_demand ASG> --desired-capacity 6
+     aws autoscaling set-desired-capacity --auto-scaling-group-name <spot ASG> --desired-capacity 0
+     ```
+     옮기지 않으면 1/18(월) 08:50 예약이 온디맨드 6대·Spot 0대로 맞춘다. 확인은 `kubectl get nodes -L eks.amazonaws.com/capacityType,topology.kubernetes.io/zone`로 한다.
+4. 18시 중지 확인: 노드 0대, Aurora·Neptune 클러스터 `stopped`, 시연 EC2 `stopped`.
+5. 문제가 생기면 `phase = 1`로 되돌리는 PR을 올리고 apply한다. 이때도 클러스터가 켜져 있어야 인스턴스를 뺄 수 있다(평일 09~18시 안에 한다). a의 인스턴스와 NAT는 그대로 남는다.
 
 ### 장애 전환 시험 (1/12~1/16 중, 사람이 실행)
 
@@ -326,10 +346,10 @@ PR마다 `terraform fmt`, `validate`, `tflint`와 보안 설정 검사(Trivy 0.7
 
 ## 비용
 
-- 기준: **사용 신청서 v17, 264.44 USD**(1/12~1/22. v16과 금액 같음. v15보다 +25.14: Aurora 3개, ES 디스크, RDS 뺌. Valkey는 클러스터 안 파드라 추가 비용 없음). 운영 시간 규칙을 지켜야 이 금액에 맞는다. 사용량 표는 [docs/cost-check.md](docs/cost-check.md).
-  - 평일 09:00~18:00에만: 노드 6대, Aurora db.t4g.medium 3개, 시연 EC2 (`schedule.tf`가 자동으로 켜고 끈다)
-  - 1/12~1/22 동안 계속: EKS 컨트롤 플레인(1.35, 표준 지원 0.10 USD/시간), NAT 3개, 내부 ALB, Site-to-Site VPN
-  - 노드는 1/12~1/15 Spot, 1/16~1/22 온디맨드
+- 기준: **사용 신청서 v20, 254.65 USD**(1/12~1/22, 작업 지시 v9: Neptune 추가, 1주차 NAT 1개·Aurora 2개, 온디맨드 t3a.large, 시연 EC2 t3.medium). 예산 알림은 270 USD 그대로. 운영 시간 규칙을 지켜야 이 금액에 맞는다. 사용량 표는 [docs/cost-check.md](docs/cost-check.md).
+  - 평일 09:00~18:00에만: 노드 6대, Aurora·Neptune db.t4g.medium, 시연 EC2 t3.medium (`schedule.tf`가 자동으로 켜고 끈다)
+  - 1/12~1/22 동안 계속: EKS 컨트롤 플레인(1.35, 표준 지원 0.10 USD/시간), NAT(1주차 1개, 2주차 3개), 내부 ALB, Site-to-Site VPN
+  - 1주차(1/12~15) phase 1: Spot 노드, NAT 1개, Aurora 2개, Neptune 1개. 2주차(1/18~22) phase 2: 온디맨드 t3a.large, NAT 3개, Aurora·Neptune 3개씩(1/15 16시 전환)
   - 1/23에 전체 삭제한다
 - 사전 점검(12/22)은 팀원 개인 계정에서 하루만 만들고 같은 날 지운다(약 7~10 USD, 신청서와 별도). [docs/precheck.md](docs/precheck.md)
 - 월 예산 경보: `budget_limit_usd`(기본 270 USD, 신청서 v17). 실제 80%, 예측 100%를 넘으면 `budget_emails`로 메일이 간다.
