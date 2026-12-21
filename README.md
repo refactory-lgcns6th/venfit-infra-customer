@@ -20,6 +20,7 @@
 | `eks_addons.tf` | ALB 컨트롤러, External Secrets, EBS CSI + gp3 StorageClass, Argo CD(`argocd`), Jenkins(`cicd`) | `install_k8s_addons = true`일 때 |
 | `schedule.tf` | 평일 근무시간 스케줄: 노드 ASG 예약 조정, Aurora 클러스터·시연 EC2 시작·중지. 날짜별 늦은 중지, 사전 점검 일회성 시험 | `enable_work_hours_schedule`(기본 true), `work_hours_late_stops`, `work_hours_period`, `work_hours_test`(기본 null) |
 | `irsa.tf` | 파드별 IAM 역할: 에이전트(Bedrock Haiku 5.5만), 백엔드(SQS·S3·감사 로그), 동기화(S3), Elasticsearch 스냅샷(S3), Grafana(CloudWatch 지표), 네임스페이스별 비밀 값 읽기, EBS CSI, Jenkins 푸시(ECR·SBOM) | 아래 "네임스페이스와 서비스 계정" |
+| `neptune.tf` | Neptune 1.5.0.1 db.t4g.medium: 부품 스펙 그래프(openCypher). primary(a) + replica(b, c는 주차 변수). Aurora에서 다시 만드는 사본(백업 1일). 8182는 노드 보안 그룹에서만, IAM DB 인증. 역할 `neptune-read`(`venfit-app:graph-query`, 읽기 쿼리만)·`neptune-write`(`venfit-app:graph-sync`, 쓰기·적재), 일괄 적재 역할(mirror 버킷 `neptune/`만), 감사 로그(CloudWatch, `audit_retention_days`), 쿼리 시간 제한 20초 | 주소는 비밀 값 `neptune-endpoints`(`host_writer`, `host_reader`, `port`). 평일 근무시간만 켠다(`schedule.tf`) |
 | `aurora.tf` | Aurora PostgreSQL 16.16(pgvector), db.t4g.medium 3개: writer(a)·reader(b)·reader(c). 저장소는 3개 영역 자동 복제, writer가 죽으면 reader가 승격 | 비밀번호는 RDS가 Secrets Manager에 자동 생성. 주소는 비밀 값 `db-endpoints`(`host_writer`, `host_reader`) |
 | `s3.tf` | `documents`(첨부 파일·메일 원문), `mirror`(중앙 묶음 임시), `audit`(앱 감사 로그), `es-snapshots`(Elasticsearch 스냅샷, 30일), `sbom` | documents·audit·sbom은 버전 보관 |
 | `messaging.tf` | SQS(PR 등록 이벤트 + DLQ) | 로그인은 고객사 SSO(시연 Keycloak), 메일은 고객사 메일 시스템(시연 EC2 메일 서버). Cognito·SES 없음 |

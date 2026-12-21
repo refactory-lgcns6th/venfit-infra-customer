@@ -11,13 +11,15 @@ locals {
       module.irsa_jenkins_push.iam_role_arn,
       module.irsa_es_snapshot.iam_role_arn,
       module.irsa_grafana.iam_role_arn,
+      module.irsa_neptune_read.iam_role_arn,
+      module.irsa_neptune_write.iam_role_arn,
     ],
     [for m in module.irsa_secret_reader : m.iam_role_arn],
   )
   log_bucket_protected_actions = ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutLifecycleConfiguration", "s3:PutBucketPolicy", "s3:DeleteBucketPolicy"]
 
   namespaces = {
-    app           = "venfit-app"    # 웹·백엔드, 동기화 작업(mirror), 이벤트 처리기, 스케줄러
+    app           = "venfit-app"    # 웹·백엔드, 동기화 작업(mirror, graph-sync), 그래프 조회(graph-query), 이벤트 처리기, 스케줄러
     erp           = "venfit-erp"    # ERP 어댑터 (ERP와 통신하는 유일한 서비스)
     agent         = "venfit-agent"  # 에이전트, Valkey(Redis 대체)
     crawl         = "venfit-crawl"  # 웹 탐색
@@ -60,7 +62,7 @@ module "irsa_ebs_csi" {
 # auth.jwt.serviceAccountRef 로 그 네임스페이스의 서비스 계정 secret-reader 역할을 쓴다(README).
 locals {
   secret_reader_arns = {
-    app           = [aws_secretsmanager_secret.central.arn, aws_rds_cluster.this.master_user_secret[0].secret_arn, aws_secretsmanager_secret.db_endpoints.arn, aws_secretsmanager_secret.valkey.arn]
+    app           = [aws_secretsmanager_secret.central.arn, aws_rds_cluster.this.master_user_secret[0].secret_arn, aws_secretsmanager_secret.db_endpoints.arn, aws_secretsmanager_secret.valkey.arn, aws_secretsmanager_secret.neptune_endpoints.arn]
     agent         = [aws_secretsmanager_secret.valkey.arn] # Valkey 비밀번호만(에이전트 파드 역할은 여전히 Bedrock만)
     erp           = [aws_secretsmanager_secret.erp.arn]
     crawl         = [aws_secretsmanager_secret.web_search.arn]
