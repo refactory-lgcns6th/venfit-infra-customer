@@ -18,6 +18,9 @@ install_k8s_addons = true
 node_spot_count      = 6
 node_on_demand_count = 0
 
+# 시연·리허설 날 늦게 끄기(그 날 전에 apply). 신청서 연장 합계 18시간
+# work_hours_late_stops = { "2027-01-21" = "20:00" }
+
 # 교육용 계정에서 IAM 역할·탐지기를 만들 수 없으면 끈다(00_preflight.sh, docs/required-permissions.md)
 # enable_work_hours_schedule = false
 

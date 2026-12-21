@@ -210,6 +210,61 @@ variable "enable_work_hours_schedule" {
   default     = true
 }
 
+variable "work_hours_period" {
+  description = "평일 스케줄 운영 기간(Asia/Seoul, YYYY-MM-DD, 같은 달 안). work_hours_late_stops가 있을 때만 쓴다: 18:00 정기 중지가 이 기간 평일의 날짜 목록이 되고 늦출 날이 빠진다"
+  type = object({
+    start = string
+    end   = string
+  })
+  default = { start = "2027-01-12", end = "2027-01-22" }
+
+  validation {
+    condition = (
+      can(regex("^\\d{4}-\\d{2}-\\d{2}$", var.work_hours_period.start)) && can(regex("^\\d{4}-\\d{2}-\\d{2}$", var.work_hours_period.end))
+      && substr(var.work_hours_period.start, 0, 7) == substr(var.work_hours_period.end, 0, 7)
+      && can(timecmp("${var.work_hours_period.start}T00:00:00Z", "${var.work_hours_period.end}T00:00:00Z"))
+      && try(timecmp("${var.work_hours_period.start}T00:00:00Z", "${var.work_hours_period.end}T00:00:00Z") <= 0, false)
+    )
+    error_message = "start·end는 YYYY-MM-DD, 같은 달 안, start <= end여야 한다(정기 중지 식이 한 달의 날짜 목록이다)."
+  }
+}
+
+variable "work_hours_late_stops" {
+  description = "시연·리허설 날 늦게 끄기. 날짜(YYYY-MM-DD) => 중지 시각(HH:MM, Asia/Seoul, 18:01~23:59). 예: { \"2027-01-21\" = \"20:00\" }. 그 날은 18:00 중지가 빠지고 이 시각에 노드·Aurora·시연 EC2가 멈춘다. 운영 기간(work_hours_period) 안의 평일만. 그 날 전에 apply한다. 기본 {} = 매일 18:00"
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for d, t in var.work_hours_late_stops :
+      can(regex("^\\d{4}-\\d{2}-\\d{2}$", d))
+      && can(regex("^(18:(0[1-9]|[1-5][0-9])|(19|2[0-3]):[0-5][0-9])$", t))
+      && try(timecmp("${d}T00:00:00Z", "${var.work_hours_period.start}T00:00:00Z") >= 0, false)
+      && try(timecmp("${d}T00:00:00Z", "${var.work_hours_period.end}T00:00:00Z") <= 0, false)
+      && !contains(["Sat", "Sun"], try(formatdate("EEE", "${d}T00:00:00Z"), "Sat"))
+    ])
+    error_message = "날짜는 work_hours_period 안의 평일(YYYY-MM-DD), 시각은 18:01~23:59(HH:MM)여야 한다."
+  }
+}
+
+variable "work_hours_test" {
+  description = "사전 점검용 일회성 스케줄 시험(Asia/Seoul, YYYY-MM-DDTHH:MM). 예: { stop = \"2026-12-22T15:30\", start = \"2026-12-22T15:45\" }. enable_work_hours_schedule와 따로 노드 0대·Aurora 중지·시연 EC2 중지 → 노드 원래 대수·시작을 한 번씩 한다. Aurora는 멈추는 데 몇 분 걸리므로 start는 stop보다 15분 이상 뒤로. 기본 null(만들지 않음)"
+  type = object({
+    stop  = string
+    start = string
+  })
+  default = null
+
+  validation {
+    condition = var.work_hours_test == null || (
+      can(regex("^\\d{4}-\\d{2}-\\d{2}T([01][0-9]|2[0-3]):[0-5][0-9]$", var.work_hours_test.stop))
+      && can(regex("^\\d{4}-\\d{2}-\\d{2}T([01][0-9]|2[0-3]):[0-5][0-9]$", var.work_hours_test.start))
+      && try(timecmp("${var.work_hours_test.start}:00+09:00", timeadd("${var.work_hours_test.stop}:00+09:00", "15m")) >= 0, false)
+    )
+    error_message = "stop·start는 YYYY-MM-DDTHH:MM, start는 stop보다 15분 이상 뒤여야 한다(Aurora가 stopped가 된 뒤 시작)."
+  }
+}
+
 variable "install_k8s_addons" {
   description = "클러스터를 먼저 만들고, 두 번째 apply에서 true로 바꿔 ALB 컨트롤러·External Secrets를 설치"
   type        = bool

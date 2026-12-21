@@ -22,8 +22,9 @@ node_on_demand_count = 0
 nat_per_az           = true
 db_reader_count      = 2
 
-# 당일 손으로 시험한다(30_verify.sh 6번)
+# 정기 스케줄은 끈다. 당일 시험은 둘 중 하나: 30_verify.sh 6번(손), 또는 아래 일회성 시험(docs/precheck.md)
 enable_work_hours_schedule = false
+# work_hours_test = { stop = "2026-12-22T15:30", start = "2026-12-22T15:45" } # 쓰면 verify는 SKIP_SCHEDULE=1
 
 # 사전 점검에서는 켜지 않는다
 enable_guardduty = false
