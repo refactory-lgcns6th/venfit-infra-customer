@@ -1,0 +1,116 @@
+# Neptune 확인(neptune_check.sh, 작업 지시 v9 PR 14). 공개 이미지(AWS CLI)만 쓴다. 본 배포의 서비스 계정은 venfit-deploy가 만든다.
+#   precheck-neptune-write (graph-sync, neptune-write 역할): 합성 CSV 1개를 mirror 버킷 neptune/precheck/에 올리고 일괄 적재 → LOAD_COMPLETED
+#   precheck-neptune-read  (graph-query, neptune-read 역할): IAM 인증으로 MATCH (n) RETURN count(n) 성공, CREATE는 권한 오류로 거부
+# 시험 데이터는 부품 2개(이름·지름)뿐인 합성 데이터다.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: graph-sync
+  namespace: venfit-app
+  annotations:
+    eks.amazonaws.com/role-arn: __WRITE_ROLE_ARN__
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: graph-query
+  namespace: venfit-app
+  annotations:
+    eks.amazonaws.com/role-arn: __READ_ROLE_ARN__
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: precheck-neptune-write
+  namespace: venfit-app
+spec:
+  serviceAccountName: graph-sync
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: load
+      image: public.ecr.aws/aws-cli/aws-cli:2.44.2
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          EP="https://__WRITER__:8182"
+          SRC="s3://__BUCKET__/neptune/precheck/"
+          printf ':ID,:LABEL,name:String,diameter_mm:Double\nprecheck-p1,Part,bolt-m8,8.0\nprecheck-p2,Part,bolt-m10,10.0\n' > /tmp/nodes.csv
+          if aws s3 cp /tmp/nodes.csv "${SRC}nodes.csv" --only-show-errors; then echo "CSV_OK"; else echo "CSV_FAIL"; exit 0; fi
+          LID=$(aws neptunedata start-loader-job --endpoint-url "$EP" --source "$SRC" --format opencypher \
+                --s3-bucket-region "__REGION__" --iam-role-arn "__LOADER_ROLE_ARN__" --query 'payload.loadId' --output text 2>/tmp/err) \
+            || { echo "LOAD_START_FAIL $(tr '\n' ' ' < /tmp/err)"; exit 0; }
+          echo "LOAD_ID ${LID}"
+          for _ in $(seq 1 40); do
+            ST=$(aws neptunedata get-loader-job-status --endpoint-url "$EP" --load-id "$LID" --query 'payload.overallStatus.status' --output text 2>/tmp/err)
+            case "$ST" in LOAD_IN_PROGRESS|LOAD_NOT_STARTED|LOAD_IN_QUEUE|"") sleep 15 ;; *) break ;; esac
+          done
+          echo "LOAD_STATUS ${ST:-unknown} $(tr '\n' ' ' < /tmp/err)"
+      env:
+        - {name: HOME, value: /tmp}
+        - {name: AWS_REGION, value: "__REGION__"}
+      volumeMounts:
+        - {name: tmp, mountPath: /tmp}
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+      resources:
+        requests: {cpu: 50m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}
+  volumes:
+    - name: tmp
+      emptyDir: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: precheck-neptune-read
+  namespace: venfit-app
+spec:
+  serviceAccountName: graph-query
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: query
+      image: public.ecr.aws/aws-cli/aws-cli:2.44.2
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          EP="https://__READER__:8182"
+          if OUT=$(aws neptunedata execute-open-cypher-query --endpoint-url "$EP" \
+                   --open-cypher-query 'MATCH (n) RETURN count(n) AS c' --output json 2>&1); then
+            echo "READ_OK $(echo "$OUT" | tr -d ' \n')"
+          else
+            echo "READ_FAIL $(echo "$OUT" | tr '\n' ' ')"
+          fi
+          # 읽기 역할은 쓰기 쿼리가 거부돼야 한다. 쓰기는 클러스터(쓰기) 주소로 보낸다
+          if OUT=$(aws neptunedata execute-open-cypher-query --endpoint-url "https://__WRITER__:8182" \
+                   --open-cypher-query "CREATE (p:Part {name: 'precheck-denied'}) RETURN p" --output json 2>&1); then
+            echo "CREATE_ALLOWED $(echo "$OUT" | tr -d ' \n')"
+          else
+            case "$OUT" in *AccessDenied*|*"not authorized"*|*Forbidden*) echo "CREATE_DENIED" ;; *) echo "CREATE_ERROR $(echo "$OUT" | tr '\n' ' ')" ;; esac
+          fi
+      env:
+        - {name: HOME, value: /tmp}
+        - {name: AWS_REGION, value: "__REGION__"}
+      volumeMounts:
+        - {name: tmp, mountPath: /tmp}
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+      resources:
+        requests: {cpu: 50m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}
+  volumes:
+    - name: tmp
+      emptyDir: {}

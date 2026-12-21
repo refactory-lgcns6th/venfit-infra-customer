@@ -8,7 +8,7 @@ ARGS := --env $(ENV) $(if $(DRY_RUN),--dry-run,)
 
 .PHONY: precheck-preflight precheck-bootstrap precheck-apply precheck-verify precheck-failover precheck-link \
         precheck-permissions precheck-destroy precheck-leftovers precheck-dry-run \
-        precheck-vpn-up precheck-vpn-test precheck-vpn-down
+        precheck-vpn-up precheck-vpn-test precheck-vpn-down precheck-neptune
 
 precheck-preflight:   ; bash $(S)/00_preflight.sh $(ARGS)
 precheck-bootstrap:   ; bash $(S)/10_bootstrap.sh $(ARGS)
@@ -20,6 +20,8 @@ precheck-permissions: ; bash $(S)/80_permissions.sh $(ARGS)
 precheck-destroy:     ; bash $(S)/90_destroy.sh $(ARGS)
 precheck-leftovers:   ; bash $(S)/99_leftovers.sh $(ARGS)
 # VPN만 따로 띄워 시험(사전 점검 전용): up → test(여러 번) → down
+precheck-neptune:     ; bash $(S)/neptune_check.sh $(ARGS)
+
 precheck-vpn-up:      ; bash $(S)/35_vpn_lab.sh up $(ARGS)
 precheck-vpn-test:    ; bash $(S)/35_vpn_lab.sh test $(ARGS)
 precheck-vpn-down:    ; bash $(S)/35_vpn_lab.sh down $(ARGS)
@@ -30,3 +32,4 @@ precheck-dry-run:
 	  case $$f in *35_vpn_lab.sh) [ "$(ENV)" = precheck ] || continue; acts="up test down" ;; *) acts="-" ;; esac; \
 	  for a in $$acts; do [ "$$a" = - ] && a=; echo "== $$f $$a"; bash $$f $$a --env $(ENV) --dry-run --yes || exit 1; done; \
 	done
+	@echo "== $(S)/neptune_check.sh"; bash $(S)/neptune_check.sh --env $(ENV) --dry-run --yes
