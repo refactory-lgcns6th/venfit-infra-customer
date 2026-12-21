@@ -111,13 +111,13 @@ output "bedrock_app_profile_arns" {
 }
 
 output "ha_status" {
-  description = "3개 영역 이중화 상태: NAT 개수(3), Aurora 인스턴스 영역, 노드 구매 방식·수(근무시간 6), 노드 서브넷(영역마다 1개)"
+  description = "3개 영역 이중화 상태: NAT 개수(3), Aurora 인스턴스 영역, 노드 그룹별 근무시간 대수(합계 6), 노드 서브넷(영역마다 1개)"
   value = {
-    nat_gateway_count  = length(module.vpc.natgw_ids)
-    db_instance_azs    = concat([aws_rds_cluster_instance.writer.availability_zone], aws_rds_cluster_instance.reader[*].availability_zone)
-    node_capacity_type = var.node_capacity_type
-    node_desired       = var.node_desired
-    node_subnet_ids    = module.vpc.private_subnets
+    nat_gateway_count    = length(module.vpc.natgw_ids)
+    db_instance_azs      = concat([aws_rds_cluster_instance.writer.availability_zone], aws_rds_cluster_instance.reader[*].availability_zone)
+    node_spot_count      = var.node_spot_count
+    node_on_demand_count = var.node_on_demand_count
+    node_subnet_ids      = module.vpc.private_subnets
   }
 }
 
@@ -126,9 +126,14 @@ output "vpn_connection_id" {
   value = one(aws_vpn_connection.this[*].id)
 }
 
+output "node_asg_names" {
+  description = "노드 그룹별 ASG 이름(spot, on_demand)"
+  value       = local.node_asg_names
+}
+
 output "node_asg_name" {
-  description = "노드 그룹 ASG 이름(스케줄 수동 시험, 노드 수 조정)"
-  value       = local.node_asg_name
+  description = "근무시간 노드가 있는 쪽 ASG 이름(스케줄 수동 시험). Spot 대수가 0이면 온디맨드 ASG"
+  value       = var.node_spot_count > 0 ? local.node_asg_names["spot"] : local.node_asg_names["on_demand"]
 }
 
 output "db_cluster_identifier" {
