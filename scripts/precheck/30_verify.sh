@@ -7,7 +7,7 @@
 #      VPN이 꺼져 있으면(enable_vpn = false, 12/22 계정) VPN을 지나는 세 항목은 SKIP하고 시연 EC2 안에서 ERP 2종만 본다
 #      네트워크 정책(VPC CNI)이 들어오는 방향·나가는 방향을 실제로 막는지(시험 네임스페이스 precheck-netpol)
 #   5. Jenkins 컨트롤러, ECR 푸시(Jenkins 에이전트 서비스 계정), BuildKit rootless 빌드(AWS 권한 없음), Argo CD로 테스트 앱 배포
-#   4b. Aurora writer·reader 주소 접속(3개 영역), Elasticsearch 3노드 green·영역 분산, Kibana, Valkey PING·쓰기·만료
+#   4b. Aurora writer·reader 주소 접속(영역 수는 phase: 1이면 2개, 2이면 3개), Elasticsearch 3노드 green·영역 분산, Kibana, Valkey PING·쓰기·만료
 #   6. 스케줄 수동 실행(노드 0 -> 6, Aurora 클러스터·시연 EC2 중지 -> 시작), CloudTrail 기록, 예산
 #
 # 시험 매니페스트: precheck/manifests (공개 이미지만). 6번은 노드·Aurora를 내렸다 올리므로 30분 넘게 걸린다.
@@ -189,8 +189,10 @@ if ! dry_skip "Aurora writer·reader 접속"; then
         --query 'DBInstances[].[AvailabilityZone]' --output text | sort | uniq | tr '\n' ' ')
   writer=$(aws rds describe-db-clusters --db-cluster-identifier "${NAME_PREFIX}-db" \
         --query 'DBClusters[0].DBClusterMembers[?IsClusterWriter].DBInstanceIdentifier' --output text)
-  if [ "$(wc -w <<< "$azs")" = "3" ]; then result "Aurora 3개 영역" PASS "${azs}(writer ${writer})"
-  else result "Aurora 3개 영역" FAIL "영역 ${azs:-없음}: aws rds describe-db-clusters"; fi
+  # 주차(phase.tf): 1이면 a·b 2개, 2이면 a·b·c 3개
+  want=$(terraform -chdir="$REPO_ROOT" output -json ha_status | "$PY" -c 'import json,sys; print(len(json.load(sys.stdin)["db_instance_azs"]))')
+  if [ "$(wc -w <<< "$azs")" = "$want" ]; then result "Aurora 영역(phase)" PASS "${azs}(writer ${writer}, 기대 ${want}개)"
+  else result "Aurora 영역(phase)" FAIL "영역 ${azs:-없음}, 기대 ${want}개: aws rds describe-db-clusters"; fi
 fi
 
 apply_tmpl "${M}/elastic.yaml"
