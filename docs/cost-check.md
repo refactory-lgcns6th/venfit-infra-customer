@@ -26,6 +26,8 @@
 | vpn | Site-to-Site VPN 연결 | 1 × 264시간 | `vpn.tf` | |
 | rds | Aurora PostgreSQL 16 db.t4g.medium 3개(writer·reader·reader) | 3개 × 9.33시간 × 9일 ≈ 252 인스턴스시간 (신청서는 99시간 × 3) | `aurora.tf`(`db_reader_count`), `schedule.tf` | 확인 필요: t4g CPU 크레딧 초과 요금 |
 | rds | Aurora 저장 공간(한 벌, 3개 영역 복제)·I/O·백업(7일) | 264시간 (중지 중에도 저장 과금) | `aurora.tf` | 서울 단가 확인 필요 |
+| neptune | Neptune 1.5 db.t4g.medium(서울 0.1424 USD/시간): primary(a) 1주차, + replica(b, c) 2주차 | 근무시간만(스케줄) | `neptune.tf`, `schedule.tf` | 신청서 v20. 확인 필요: CPU 크레딧 초과(0.15 USD/vCPU시간) |
+| neptune | Neptune 저장(0.12 USD/GB-월)·I/O(0.24 USD/백만)·감사 로그(CloudWatch Logs 수집·저장) | 264시간 (중지 중에도 저장 과금) | `neptune.tf` | 확인 필요: 감사 로그 양(쿼리마다 한 줄) |
 | nodes | Elasticsearch 3노드 gp3 20Gi × 3, Kibana | 264시간 | venfit-deploy | 노드 메모리 2Gi × 3 + 1Gi |
 | demo-onprem | 시연 EC2 t3.large | 9.33시간 × 9일 ≈ 84시간 | `demo_onprem.tf`, `schedule.tf` | |
 | demo-onprem | 시연 EC2 EBS gp3 40GB | 264시간 (중지 중에도 과금) | `demo_onprem.tf` | |

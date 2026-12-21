@@ -33,12 +33,14 @@ output "ecr_urls" {
 output "irsa_role_arns" {
   description = "앱 서비스 계정에 붙일 역할 (eks.amazonaws.com/role-arn)"
   value = {
-    agent        = module.irsa_agent.iam_role_arn
-    backend      = module.irsa_backend.iam_role_arn
-    mirror       = module.irsa_mirror.iam_role_arn
-    jenkins_push = module.irsa_jenkins_push.iam_role_arn
-    es_snapshot  = module.irsa_es_snapshot.iam_role_arn
-    grafana      = module.irsa_grafana.iam_role_arn
+    agent         = module.irsa_agent.iam_role_arn
+    backend       = module.irsa_backend.iam_role_arn
+    mirror        = module.irsa_mirror.iam_role_arn
+    jenkins_push  = module.irsa_jenkins_push.iam_role_arn
+    es_snapshot   = module.irsa_es_snapshot.iam_role_arn
+    grafana       = module.irsa_grafana.iam_role_arn
+    neptune_read  = module.irsa_neptune_read.iam_role_arn
+    neptune_write = module.irsa_neptune_write.iam_role_arn
   }
 }
 
@@ -159,4 +161,23 @@ output "vpn_probe_private_ip" {
 output "vpn_tunnel_log_group" {
   description = "VPN 터널 로그 그룹 이름(enable_vpn_tunnel_logs일 때만)"
   value       = one(aws_cloudwatch_log_group.vpn[*].name)
+}
+
+output "neptune_endpoint" {
+  description = "Neptune 클러스터(쓰기) 주소. 앱은 비밀 값 neptune-endpoints로 받는다"
+  value       = aws_neptune_cluster.this.endpoint
+}
+
+output "neptune_reader_endpoint" {
+  value = aws_neptune_cluster.this.reader_endpoint
+}
+
+output "neptune_cluster_identifier" {
+  description = "사전 점검 스크립트가 상태를 조회한다"
+  value       = aws_neptune_cluster.this.cluster_identifier
+}
+
+output "neptune_loader_role_arn" {
+  description = "일괄 적재 요청의 iamRoleArn 값"
+  value       = aws_iam_role.neptune_loader.arn
 }

@@ -66,6 +66,7 @@
 - EKS: `eks:TagResource`, `UpdateNodegroupConfig`(Spot→온디맨드는 노드 그룹 교체), `DeleteCluster`, `DeleteNodegroup`, `DeleteAddon`
 - **지우기(1/23)용 Delete·Detach·Disassociate·Release 계열 전부**: 분석 기간이 destroy 전이라 결과에 없다. 서비스마다 Create에 짝이 되는 동작을 더한다(예: `ec2:DeleteVpc`, `DeleteNatGateway`, `ReleaseAddress`, `DeleteVpnConnection`, `rds:DeleteDBCluster`, `DeleteDBInstance`, `s3:DeleteBucket`, `iam:DeleteRolePolicy`, `kms:ScheduleKeyDeletion`, `cloudtrail:DeleteTrail`, `logs:DeleteLogGroup`, `secretsmanager:DeleteSecret`, `ecr:DeleteRepository`)
 
+- Neptune(작업 지시 v9, 12/20 사전 점검 뒤 추가): 관리 API는 `rds:` 작업 이름을 쓴다. `rds:CreateDBCluster`, `CreateDBInstance`, `CreateDBSubnetGroup`, `CreateDBClusterParameterGroup`, `ModifyDBClusterParameterGroup`, `AddRoleToDBCluster`, `StartDBCluster`, `StopDBCluster`와 짝이 되는 조회·지우기(`DeleteDBClusterParameterGroup`, `RemoveRoleFromDBCluster` 등). 파드는 `neptune-db:` 데이터 작업만 쓴다(`neptune.tf`)
 - `iam:PassRole`(Access Analyzer 생성 정책에 들어가지 않는다)
 - `backup:DeleteBackupVaultLockConfiguration`(1/23 삭제 때 `90_destroy.sh`가 보관소 잠금을 푼다. 사전 점검은 잠금을 꺼서 기록에 나오지 않는다)
 - S3 객체 단위 동작(트레일이 관리 이벤트만 기록한다)
