@@ -6,7 +6,7 @@
 - 비용: 하루 약 7~10 USD(신청서와 별도. Aurora t4g.medium 3개와 ES 디스크로 v15 때보다 조금 늘어난다). 예산 경보는 20 USD(50·80·100%).
 - GuardDuty는 켜지 않는다(`enable_guardduty = false`).
 - 3개 영역·노드 6대·Aurora 3개(writer·reader·reader)·Elasticsearch 3노드는 본 배포와 같게 둔다. Aurora 인스턴스는 writer 다음에 reader를 만들어 apply가 v15 때보다 10~15분 길어질 수 있다.
-- 스케줄은 끄고(`enable_work_hours_schedule = false`) 당일 수동으로 시험한다.
+- 정기 스케줄은 끄고(`enable_work_hours_schedule = false`) 당일 시험한다: `work_hours_test`로 일회성 중지·시작을 걸거나(아래 "일회성 스케줄 시험"), verify 6번이 손으로 한다. 둘 중 하나만 한다.
 - **VPN은 켜고 시험한다**(`enable_vpn = true`). 12/22 계정은 Site-to-Site VPN을 그대로 만들 수 있다(계정 주인이 12/18 서울 리전 dry-run으로 확인). VPN 연결은 켜져 있는 시간만큼 과금되므로 destroy로 꼭 지우고, 고객사 leftovers 결과(VPN 연결·가상 프라이빗 게이트웨이·고객 게이트웨이 없음)를 계정 주인에게 알린다.
   - 당일 VPN 쪽 문제로 apply가 막히면 `enable_vpn = false`로 한다. `30_verify`가 VPN 터널, ERP 어댑터 → 시연 ERP, 시연 EC2 → 내부 ALB를 SKIP(이유 표시)하고 시연 EC2 안에서 ERP 2종 응답만 본다. 그때 VPN 경로는 1/12 교육용 계정 첫날 확인한다([runbook.md](runbook.md) 3).
 - 같은 날 지우고 다시 만들 수 있게 아래 값을 쓴다(`envs/precheck.tfvars.example`). `20_apply`·`90_destroy`가 이 값이 정확히 들어 있는지 보고, 없으면 멈춘다(복구 기간은 apply 때 state에 들어간 값으로 지우므로 apply 전에 본다). `90_destroy`는 destroy 뒤 `venfit-customer-a/`로 시작하는 삭제 대기 비밀 값을 바로 지운다.
@@ -32,9 +32,40 @@
 | 3 | IRSA | External Secrets가 비밀 값을 가져오고, 에이전트가 Haiku를 호출하고, 허용 안 한 모델은 거부됨 |
 | 4 | 네트워크 | VPN 터널 2개 UP, 시연 EC2 → 내부 ALB, ERP 어댑터 → 시연 ERP, SSM 포트 포워딩, 네트워크 정책 차단(들어오는·나가는 방향, 시험 네임스페이스 `precheck-netpol`). VPN을 못 켜면(`enable_vpn = false`) 앞의 셋은 SKIP, 대신 시연 EC2 안에서 ERP 2종 응답 |
 | 5 | 배포 경로 | Jenkins가 뜨고, 시험 작업이 IRSA로 ECR에 이미지를 푸시하고, BuildKit rootless가 특권·AWS 권한 없이 빌드하고(푸시는 하지 않음), Argo CD가 그 이미지로 테스트 앱 배포 |
-| 6 | 운영 | 스케줄(노드 0↔6, Aurora 클러스터·시연 EC2 중지·시작) 수동 실행, CloudTrail 기록, 예산 알림 |
+| 6 | 운영 | 스케줄(노드 0↔6, Aurora 클러스터·시연 EC2 중지·시작) 수동 실행 또는 `work_hours_test` 일회성 시험, CloudTrail 기록, 예산 알림 |
 | 7 | 중앙 연결(**12/22에 하지 않음**, 1/12 주 첫날 교육용 계정에서) | 고객사 파드 → 중앙 배포 API: manifest 받기, KMS 공개 키로 서명 확인, 신호 1건 202 |
 | 8 | 정리 | `terraform destroy` 후 콘솔에 NAT·EIP·EBS·로드 밸런서·VPN·Aurora 클러스터·스냅샷·로그 그룹이 남지 않음 |
+
+## 일회성 스케줄 시험 (`work_hours_test`)
+
+정기 스케줄과 같은 경로(ASG 예약 조정, EventBridge Scheduler와 그 IAM 역할)를 당일 한 번 돌려 본다. 기본은 꺼짐(`null`).
+
+1. apply 전에 `envs/precheck.tfvars`에 시각을 적는다(Asia/Seoul). start는 stop보다 15분 이상 뒤여야 한다(Aurora가 stopped가 된 뒤 시작해야 해서. 3개 인스턴스는 멈추는 데 5~10분).
+   ```
+   work_hours_test = { stop = "2026-12-22T15:30", start = "2026-12-22T15:45" }
+   ```
+   apply가 끝난 뒤의 시각이어야 한다. 이미 apply했다면 값을 넣고 다시 apply한다(바뀌는 것: `nodes_once` 2×2, `db-test-*`·`demo-onprem-test-*` 일정, 스케줄러 역할).
+2. verify는 `SKIP_SCHEDULE=1 make precheck-verify`로 6번 손 시험을 건너뛴다(두 번 하지 않는다).
+3. **중지 후 확인**(stop 시각 + 10분쯤). 이름은 `terraform output node_asg_names`, `db_cluster_identifier`, `demo_onprem_instance_id`.
+
+   | 확인 | 명령 | 통과 |
+   |---|---|---|
+   | 노드 0대 | `aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names <spot ASG> <on_demand ASG> --query 'AutoScalingGroups[].[AutoScalingGroupName,DesiredCapacity,length(Instances)]'`, `kubectl get nodes` | desired 0, 인스턴스 0, 노드 없음(종료에 몇 분) |
+   | Aurora stopped | `aws rds describe-db-clusters --db-cluster-identifier <클러스터> --query 'DBClusters[0].Status'` | `stopped`(그 전에는 `stopping`) |
+   | 시연 EC2 stopped | `aws ec2 describe-instances --instance-ids <ID> --query 'Reservations[0].Instances[0].State.Name'` | `stopped` |
+   | 누가 멈췄나 | `aws autoscaling describe-scaling-activities --auto-scaling-group-name <spot ASG> --max-items 3`, CloudTrail `StopDBCluster`·`StopInstances`(호출자가 스케줄러 역할) | 예약 조정·스케줄러가 한 것 |
+
+4. **시작 후 확인**(start 시각 + 15분쯤, 원상 복귀).
+
+   | 확인 | 명령 | 통과 |
+   |---|---|---|
+   | 노드 | `kubectl get nodes -L topology.kubernetes.io/zone,eks.amazonaws.com/capacityType` | 6대 Ready, 영역마다 2대, 구매 방식은 tfvars 대수대로 |
+   | Aurora | 위 명령, `aws rds describe-db-instances --filters Name=db-cluster-id,Values=<클러스터> --query 'DBInstances[].[DBInstanceIdentifier,DBInstanceStatus]'` | 클러스터 `available`, 인스턴스 3개 `available`(다 켜질 때까지 10분 남짓) |
+   | 시연 EC2 | 위 명령, `aws ssm describe-instance-information --filters Key=InstanceIds,Values=<ID> --query 'InstanceInformationList[0].PingStatus'` | `running`, `Online`. VPN을 켰다면 터널 1개 UP |
+   | 앱 | `kubectl get pods -A --field-selector=status.phase!=Running,status.phase!=Succeeded` | 남은 파드 없음(ES·Jenkins 볼륨이 영역을 따라 다시 붙는다) |
+
+- start 때 Aurora가 아직 `stopping`이면 시작 호출이 실패한다(스케줄러가 바로 다시 시도해도 상태가 그대로면 실패). `stopped`가 된 뒤 사람이 `aws rds start-db-cluster`로 켠다.
+- 시험한 날 destroy하므로 값을 되돌릴 필요는 없다. ASG 예약은 "해마다 그 날짜"로 만들지만 그 전에 지워진다.
 
 ## 권한 목록 뽑기
 

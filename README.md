@@ -18,7 +18,7 @@
 | `demo_onprem.tf` | 시연용 온프레미스: VPC, EIP, EC2 t3.large(strongSwan + ERP 2종 + Keycloak + 메일 서버), 시연용 비밀 값. 팀원은 SSM 포트 포워딩으로 접속 | `enable_demo_onprem`(기본 true) |
 | `eks.tf` | EKS 1.35(VPC CNI 네트워크 정책 켬) + 관리형 노드 그룹(AL2023, t3.large 6대, 영역마다 2대. 1/12~1/15 Spot, 1/16~1/22 온디맨드) | 3개 영역 이중화(`nat_per_az` 기본 true, Aurora `db_reader_count` 기본 2) |
 | `eks_addons.tf` | ALB 컨트롤러, External Secrets, EBS CSI + gp3 StorageClass, Argo CD(`argocd`), Jenkins(`cicd`) | `install_k8s_addons = true`일 때 |
-| `schedule.tf` | 평일 근무시간 스케줄: 노드 ASG 예약 조정, Aurora 클러스터·시연 EC2 시작·중지 | `enable_work_hours_schedule`(기본 true) |
+| `schedule.tf` | 평일 근무시간 스케줄: 노드 ASG 예약 조정, Aurora 클러스터·시연 EC2 시작·중지. 날짜별 늦은 중지, 사전 점검 일회성 시험 | `enable_work_hours_schedule`(기본 true), `work_hours_late_stops`, `work_hours_period`, `work_hours_test`(기본 null) |
 | `irsa.tf` | 파드별 IAM 역할: 에이전트(Bedrock Haiku 5.5만), 백엔드(SQS·S3·감사 로그), 동기화(S3), Elasticsearch 스냅샷(S3), Grafana(CloudWatch 지표), 네임스페이스별 비밀 값 읽기, EBS CSI, Jenkins 푸시(ECR·SBOM) | 아래 "네임스페이스와 서비스 계정" |
 | `aurora.tf` | Aurora PostgreSQL 16.16(pgvector), db.t4g.medium 3개: writer(a)·reader(b)·reader(c). 저장소는 3개 영역 자동 복제, writer가 죽으면 reader가 승격 | 비밀번호는 RDS가 Secrets Manager에 자동 생성. 주소는 비밀 값 `db-endpoints`(`host_writer`, `host_reader`) |
 | `s3.tf` | `documents`(첨부 파일·메일 원문), `mirror`(중앙 묶음 임시), `audit`(앱 감사 로그), `es-snapshots`(Elasticsearch 스냅샷, 30일), `sbom` | documents·audit·sbom은 버전 보관 |
@@ -239,6 +239,7 @@ EC2 셸이 필요하면 `aws ssm start-session --target $ID`.
   - 노드: 평일 08:50 desired 6, 18:00 desired 0 (ASG 예약 조정)
   - Aurora(클러스터 단위)·시연 EC2: 평일 08:40 시작, 18:00 중지 (EventBridge Scheduler)
 - EKS 컨트롤 플레인, NAT 3개, ALB, VPN은 1/12~1/22 동안 계속 켜 둔다.
+- **시연·리허설 날 늦게 끄기**: `envs/edu.tfvars`에 `work_hours_late_stops = { "2027-01-21" = "20:00" }`처럼 날짜와 중지 시각을 적고 **그 날 전에** apply한다. 그 날짜는 18:00 중지에서 빠지고(정기 중지가 `work_hours_period` 평일의 날짜 목록이 된다) 적은 시각에 노드·Aurora·시연 EC2가 멈춘다. 비우면 매일 18:00. 사용 신청서 v17의 99시간 = 평일 9일 × 9시간(81) + 시연 연장 18시간.
 - 이 기간에는 평일 공휴일이 없다. 하루를 통째로 쉬면 아침에 사람이 끈다.
   ```
   aws autoscaling set-desired-capacity --auto-scaling-group-name <ASG 이름> --desired-capacity 0

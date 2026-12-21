@@ -60,6 +60,7 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 ## 5. 운영 기간 (1/12 ~ 1/22)
 
 - ☐ 매일 아침: 노드 6대·Aurora·시연 EC2가 켜졌는지. 저녁: 꺼졌는지(스케줄).
+- ☐ 시연·리허설 날이 정해지면 **그 전날까지** `envs/edu.tfvars`의 `work_hours_late_stops`에 날짜와 중지 시각을 넣고 plan(바뀌는 것: 정기 중지 `nodes_down`·`db-stop`·`demo-onprem-stop`의 날짜 목록, 새 `nodes_once`·`*-late-stop-<날짜>`) → (사람) apply. 신청서의 연장은 합계 18시간이다. 그 날 밤 적은 시각 뒤에 꺼졌는지 본다.
 - ☐ 주 2회: Cost Explorer에서 `Component`별 비용, 예산 경보 메일 확인.
 - ☐ (사람) 1/12~1/16 중 장애 전환 시험(README "장애 전환 시험", `make precheck-failover ENV=edu`).
 
