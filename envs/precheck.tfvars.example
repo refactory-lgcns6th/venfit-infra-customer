@@ -1,6 +1,6 @@
 # 사전 점검(12/22, 팀원 개인 계정, 하루). 복사해서 envs/precheck.tfvars 로 쓴다(커밋하지 않음).
 #   cp envs/precheck.tfvars.example envs/precheck.tfvars
-# 3개 영역·노드 6대·Aurora 3개(writer·reader·reader)는 본 배포와 같게 둔다. 같은 날 지우고 다시 만들 수 있게 지우기 값을 미리 넣었다.
+# 1주차 구성(phase = 1)으로 둔다. 같은 날 지우고 다시 만들 수 있게 지우기 값을 미리 넣었다.
 
 # TODO(사람): AWS CLI 프로필 이름. ~/.aws/config 에 개인 계정 IAM 사용자로 만든 프로필(aws configure --profile precheck)
 aws_profile = "TODO(사람)"
@@ -16,11 +16,8 @@ budget_limit_usd = 20 # 사전 점검(개인 계정). 50·80·100% 알림
 # 20_apply.sh가 1차는 false, 2차는 true로 덮어쓴다. 이후 plan·destroy를 위해 true로 둔다
 install_k8s_addons = true
 
-# 3개 영역 이중화(본 배포와 같게)
-node_spot_count      = 6 # Spot·온디맨드 그룹을 둘 다 만들고 대수만 둔다
-node_on_demand_count = 0
-nat_per_az           = true
-db_reader_count      = 2
+# 1주차 구성(phase.tf): Spot 6대, NAT a 1개, Aurora writer·reader(b), Neptune primary(a)
+phase = 1
 
 # 정기 스케줄은 끈다. 당일 시험은 둘 중 하나: 30_verify.sh 6번(손), 또는 아래 일회성 시험(docs/precheck.md)
 enable_work_hours_schedule = false

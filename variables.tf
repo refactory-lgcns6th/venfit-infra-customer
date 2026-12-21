@@ -26,16 +26,20 @@ variable "vpc_cidr" {
   default = "10.30.0.0/16"
 }
 
+variable "phase" {
+  description = "운영 주차(작업 지시 v9). 1 = 1주차(1/12~15 기능 시험): Aurora writer a·reader b, Neptune primary a, NAT a 1개, 노드 Spot 6대. 2 = 2주차(1/18~22 장애 시험·시연): + Aurora reader c, Neptune replica b·c, NAT 영역마다, 노드 온디맨드 6대. 1→2→1로 바꿔도 남는 인스턴스는 다시 만들어지지 않는다(phase.tf)"
+  type        = number
+  default     = 2
+  validation {
+    condition     = contains([1, 2], var.phase)
+    error_message = "phase는 1 또는 2."
+  }
+}
+
 variable "azs" {
   description = "가용 영역 3곳(아키텍처 v2.4). 영역마다 퍼블릭·프라이빗·DB 서브넷 하나씩, 모두 9개. 어느 영역에서 t3.large를 못 띄우면 그 영역을 d로 바꾼다"
   type        = list(string)
   default     = ["ap-northeast-2a", "ap-northeast-2b", "ap-northeast-2c"]
-}
-
-variable "nat_per_az" {
-  description = "NAT 게이트웨이를 영역마다 1개(3개) 둔다. false면 a에 1개만(사전 점검·비용 절감용). 바꾸면 프라이빗 라우팅이 바뀐다"
-  type        = bool
-  default     = true
 }
 
 # ---------- Site-to-Site VPN / 시연용 온프레미스 ----------
@@ -76,9 +80,9 @@ variable "customer_gateway_ip" {
 }
 
 variable "demo_instance_type" {
-  description = "시연 EC2 크기. VPN 장비 + ERP 2종(도담·VDF) + Keycloak + 메일 서버를 함께 돌린다 (아키텍처 v2.2: t3.large)"
+  description = "시연 EC2 크기. VPN 장비 + ERP 2종(도담·VDF) + Keycloak + 메일 서버를 함께 돌린다. 작업 지시 v9 비용 절감으로 t3.medium(2 vCPU·4 GiB)"
   type        = string
-  default     = "t3.large"
+  default     = "t3.medium"
 }
 
 variable "demo_erp_images" {
@@ -154,36 +158,9 @@ variable "node_instance_types" {
 }
 
 variable "node_on_demand_instance_types" {
-  description = "온디맨드 노드 그룹 인스턴스 종류(사용 신청서 단가 기준 t3.large)"
+  description = "온디맨드 노드 그룹 인스턴스 종류. 작업 지시 v9 비용 절감으로 t3a.large(t3.large와 같은 2 vCPU·8 GiB, AMD)"
   type        = list(string)
-  default     = ["t3.large"]
-}
-
-variable "node_spot_count" {
-  description = "근무시간 Spot 노드 수. 1/12~1/15는 6, 1/15(금) 18:00 뒤 0으로 옮긴다. 두 그룹 합계가 근무시간 노드 수(6, 영역마다 2대)"
-  type        = number
-  default     = 6
-
-  validation {
-    condition     = var.node_spot_count >= 0 && var.node_spot_count <= var.node_max
-    error_message = "node_spot_count는 0 이상 node_max 이하여야 한다."
-  }
-}
-
-variable "node_on_demand_count" {
-  description = "근무시간 온디맨드 노드 수. 1/12~1/15는 0, 1/15(금) 18:00 뒤 6으로 옮긴다. 대수만 바꾸므로 노드 그룹은 교체되지 않는다"
-  type        = number
-  default     = 0
-
-  validation {
-    condition     = var.node_on_demand_count >= 0 && var.node_on_demand_count <= var.node_max
-    error_message = "node_on_demand_count는 0 이상 node_max 이하여야 한다."
-  }
-
-  validation {
-    condition     = var.node_spot_count + var.node_on_demand_count <= var.node_max
-    error_message = "node_spot_count + node_on_demand_count는 node_max 이하여야 한다."
-  }
+  default     = ["t3a.large"]
 }
 
 variable "node_root_volume_gb" {
@@ -199,7 +176,7 @@ variable "node_min" {
 }
 
 variable "node_max" {
-  description = "노드 그룹마다 최대 수. 두 그룹 합계(node_spot_count + node_on_demand_count)보다 작으면 안 된다"
+  description = "노드 그룹마다 최대 수. 근무시간 노드 수(local.node_count = 6)보다 작으면 안 된다"
   type        = number
   default     = 6
 }
@@ -302,16 +279,6 @@ variable "enable_bedrock_app_profiles" {
 }
 
 # ---------- DB ----------
-variable "db_reader_count" {
-  description = "Aurora reader 수. 2면 writer(a)·reader(b)·reader(c) 3개 영역. 0이면 writer 하나(비용 절감용)"
-  type        = number
-  default     = 2
-  validation {
-    condition     = var.db_reader_count >= 0 && var.db_reader_count <= 2
-    error_message = "db_reader_count는 0~2(영역 a·b·c에 하나씩)."
-  }
-}
-
 variable "db_instance_class" {
   description = "Aurora 인스턴스 크기. db.t4g.medium은 Aurora PostgreSQL에서 가장 작은 크기"
   type        = string

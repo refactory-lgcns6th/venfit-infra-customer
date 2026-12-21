@@ -34,7 +34,7 @@ module "eks" {
   }
 
   # Spot·온디맨드 노드 그룹을 둘 다 처음부터 만든다. capacity_type은 그룹마다 고정이라 바뀌지 않고(교체 없음),
-  # 대수만 node_spot_count·node_on_demand_count로 옮긴다(schedule.tf가 평일 08:50에 그 수로 올린다).
+  # 대수만 phase로 옮긴다(phase.tf. schedule.tf가 평일 08:50에 그 수로 올린다).
   eks_managed_node_groups = {
     for k, g in local.node_groups : k => {
       # 1.33부터 AL2 AMI가 없다. AL2023을 명시한다
@@ -72,17 +72,16 @@ locals {
     spot = {
       capacity_type  = "SPOT"
       instance_types = var.node_instance_types # Spot 확보를 위해 같은 크기 두 종류
-      count          = var.node_spot_count
+      count          = local.node_spot_count
     }
     on_demand = {
       capacity_type  = "ON_DEMAND"
       instance_types = var.node_on_demand_instance_types
-      count          = var.node_on_demand_count
+      count          = local.node_on_demand_count
     }
   }
 }
 
 # 노드: 근무시간 합계 6대(영역마다 2대). 영역 하나가 멈춰도 남은 두 영역의 4대가 전부를 받는다.
-# 1/12~1/15 Spot 6대(node_spot_count = 6, node_on_demand_count = 0),
-# 1/15(금) 18:00 노드가 0대가 된 뒤 대수를 옮겨(0 / 6) apply. 노드 그룹은 교체되지 않고 다음 평일 08:50 스케줄이 그 수로 올린다
-# (README "Spot → 온디맨드 전환").
+# 1주차(phase = 1) Spot 6대(t3.large·t3a.large), 2주차(phase = 2) 온디맨드 6대(t3a.large). 대수는 phase.tf가 정한다.
+# 1/15(금) 16시 phase를 2로 바꿔 apply. 노드 그룹은 교체되지 않는다(README "1/15 주차 전환").

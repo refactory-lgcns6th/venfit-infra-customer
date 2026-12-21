@@ -3,7 +3,7 @@
 #   Neptune은 Aurora에서 다시 만들 수 있는 사본이다. 원본은 Aurora다(백업 1일, 마지막 스냅샷 없음).
 #   고객사 계정에만 둔다. 중앙 계정에는 없다.
 #
-# 인스턴스: primary(a) 하나 + replica(b, c). replica 개수와 영역은 주차 변수가 정한다(PR 13). 이 파일만으로는 primary 하나다.
+# 인스턴스: primary(a) 하나 + replica(b, c). replica 개수와 영역은 주차 변수 phase가 정한다(phase.tf).
 # 접속: 8182 포트, EKS 노드 보안 그룹에서만. IAM DB 인증(SigV4)이라 비밀번호가 없다.
 #   neptune-read  (venfit-app:graph-query) : 읽기 쿼리만. 백엔드 graph_query 도구
 #   neptune-write (venfit-app:graph-sync)  : 읽기·쓰기·지우기 쿼리 + 일괄 적재. 중앙 묶음의 neptune/ CSV를 적재하는 동기화 작업
@@ -27,10 +27,8 @@
 locals {
   neptune_cluster_id = "${local.name}-graph"
   # 영역 키. 키를 주소로 써서 영역이 늘거나 줄어도 a의 주소는 바뀌지 않는다
-  az_by_key = { a = var.azs[0], b = var.azs[1], c = var.azs[2] }
-  # replica를 둘 영역 키(PR 13에서 주차 변수로 정한다)
-  neptune_replica_keys = []
-  neptune_data_arn     = "arn:aws:neptune-db:${var.region}:${local.account_id}:${aws_neptune_cluster.this.cluster_resource_id}/*"
+  az_by_key        = { a = var.azs[0], b = var.azs[1], c = var.azs[2] }
+  neptune_data_arn = "arn:aws:neptune-db:${var.region}:${local.account_id}:${aws_neptune_cluster.this.cluster_resource_id}/*"
 }
 
 resource "aws_security_group" "neptune" {
