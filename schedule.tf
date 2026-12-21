@@ -1,5 +1,6 @@
 # 평일 근무시간(09:00~18:00, Asia/Seoul)에만 켜는 자원
-#   노드     : 08:50 desired 6(node_desired) / 18:00 desired 0 (ASG 예약 조정)
+#   노드     : 08:50 그룹마다 desired = node_spot_count / node_on_demand_count(합계 6) / 18:00 desired 0
+#              (ASG 예약 조정. EventBridge Scheduler·IAM 역할 없이 ASG가 직접 한다)
 #   Aurora   : 08:40 시작 / 18:00 중지, 클러스터 단위(writer·reader 모두) (EventBridge Scheduler)
 #              중지된 클러스터는 7일 뒤 자동으로 켜진다. 이 기간(평일만 끔)에는 해당 없음
 #   시연 EC2 : 08:40 시작 / 18:00 중지 (EventBridge Scheduler, enable_demo_onprem 일 때)
@@ -8,28 +9,31 @@
 
 locals {
   schedule_tz = "Asia/Seoul"
-  # 노드 그룹 하나에 ASG 하나가 생긴다
-  node_asg_name = module.eks.eks_managed_node_groups["default"].node_group_autoscaling_group_names[0]
+  # 노드 그룹 하나에 ASG 하나가 생긴다(spot, on_demand)
+  node_asg_names = {
+    for k, _ in local.node_groups : k => module.eks.eks_managed_node_groups[k].node_group_autoscaling_group_names[0]
+  }
 }
 
 # ---------- 노드: ASG 예약 조정 ----------
 # EKS 모듈 v20은 노드 그룹의 desired_size 변경을 무시한다(ignore_changes).
 # 그래서 apply를 다시 해도 스케줄이 바꾼 노드 수를 되돌리지 않는다.
+# 대수를 옮기면(node_spot_count·node_on_demand_count) 이 예약 값만 바뀌고, 다음 08:50에 반영된다.
 resource "aws_autoscaling_schedule" "nodes_up" {
-  count                  = var.enable_work_hours_schedule ? 1 : 0
-  scheduled_action_name  = "${local.name}-nodes-up"
-  autoscaling_group_name = local.node_asg_name
+  for_each               = var.enable_work_hours_schedule ? local.node_groups : {}
+  scheduled_action_name  = "${local.name}-nodes-${replace(each.key, "_", "-")}-up"
+  autoscaling_group_name = local.node_asg_names[each.key]
   recurrence             = "50 8 * * 1-5"
   time_zone              = local.schedule_tz
   min_size               = var.node_min
   max_size               = var.node_max
-  desired_capacity       = var.node_desired
+  desired_capacity       = each.value.count
 }
 
 resource "aws_autoscaling_schedule" "nodes_down" {
-  count                  = var.enable_work_hours_schedule ? 1 : 0
-  scheduled_action_name  = "${local.name}-nodes-down"
-  autoscaling_group_name = local.node_asg_name
+  for_each               = var.enable_work_hours_schedule ? local.node_groups : {}
+  scheduled_action_name  = "${local.name}-nodes-${replace(each.key, "_", "-")}-down"
+  autoscaling_group_name = local.node_asg_names[each.key]
   recurrence             = "0 18 * * 1-5"
   time_zone              = local.schedule_tz
   min_size               = 0
@@ -49,6 +53,12 @@ data "aws_iam_policy_document" "work_hours_scheduler_assume" {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
       values   = [local.account_id]
+    }
+    # 이 프로젝트의 스케줄(기본 그룹, 이름 "${local.name}-...")만 역할을 쓸 수 있다
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:scheduler:${var.region}:${local.account_id}:schedule/default/${local.name}-*"]
     }
   }
 }

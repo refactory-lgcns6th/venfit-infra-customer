@@ -11,16 +11,16 @@ budget_emails = ["TODO(사람)"]
 # TODO(사람): kubectl로 접속할 내 공인 IP/32. https://checkip.amazonaws.com 에서 본다
 eks_public_endpoint_cidrs = ["TODO(사람)/32"]
 
-budget_limit_usd = 10
+budget_limit_usd = 20 # 사전 점검(개인 계정). 50·80·100% 알림
 
 # 20_apply.sh가 1차는 false, 2차는 true로 덮어쓴다. 이후 plan·destroy를 위해 true로 둔다
 install_k8s_addons = true
 
 # 3개 영역 이중화(본 배포와 같게)
-node_capacity_type = "SPOT"
-node_desired       = 6
-nat_per_az         = true
-db_reader_count    = 2
+node_spot_count      = 6 # Spot·온디맨드 그룹을 둘 다 만들고 대수만 둔다
+node_on_demand_count = 0
+nat_per_az           = true
+db_reader_count      = 2
 
 # 당일 손으로 시험한다(30_verify.sh 6번)
 enable_work_hours_schedule = false

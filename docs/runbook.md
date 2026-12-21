@@ -66,7 +66,7 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 ## 6. 1/15(금) 18:00 뒤: Spot → 온디맨드
 
 - ☐ 노드가 0대인지 본다.
-- ☐ `envs/edu.tfvars`에 `node_capacity_type = "ON_DEMAND"` → plan(노드 그룹 교체, ASG 스케줄 다시 걸림) → (사람) apply.
+- ☐ `envs/edu.tfvars`에서 대수를 옮긴다: `node_spot_count = 0`, `node_on_demand_count = 6` → plan(노드 그룹 교체 없음, ASG 예약 조정 값만 바뀜) → (사람) apply.
 - ☐ 1/18(월) 08:50에 온디맨드 6대가 뜨는지 본다.
 
 ## 7. 1/23(토): 정리

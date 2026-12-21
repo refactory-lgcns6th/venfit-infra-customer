@@ -148,20 +148,48 @@ variable "eks_public_endpoint_cidrs" {
 }
 
 variable "node_instance_types" {
-  description = "Spot 확보를 위해 같은 크기 두 종류를 둔다"
+  description = "Spot 노드 그룹 인스턴스 종류. Spot 확보를 위해 같은 크기 두 종류를 둔다"
   type        = list(string)
   default     = ["t3.large", "t3a.large"]
 }
 
-variable "node_capacity_type" {
-  description = "SPOT 또는 ON_DEMAND. 1/12~1/15는 SPOT, 1/15(금) 18:00 노드가 0대가 된 뒤 ON_DEMAND로 바꿔 apply(1/16~1/22). 바꾸면 노드 그룹이 교체된다"
-  type        = string
-  default     = "SPOT"
+variable "node_on_demand_instance_types" {
+  description = "온디맨드 노드 그룹 인스턴스 종류(사용 신청서 단가 기준 t3.large)"
+  type        = list(string)
+  default     = ["t3.large"]
+}
+
+variable "node_spot_count" {
+  description = "근무시간 Spot 노드 수. 1/12~1/15는 6, 1/15(금) 18:00 뒤 0으로 옮긴다. 두 그룹 합계가 근무시간 노드 수(6, 영역마다 2대)"
+  type        = number
+  default     = 6
 
   validation {
-    condition     = contains(["SPOT", "ON_DEMAND"], var.node_capacity_type)
-    error_message = "SPOT 또는 ON_DEMAND만 쓸 수 있다."
+    condition     = var.node_spot_count >= 0 && var.node_spot_count <= var.node_max
+    error_message = "node_spot_count는 0 이상 node_max 이하여야 한다."
   }
+}
+
+variable "node_on_demand_count" {
+  description = "근무시간 온디맨드 노드 수. 1/12~1/15는 0, 1/15(금) 18:00 뒤 6으로 옮긴다. 대수만 바꾸므로 노드 그룹은 교체되지 않는다"
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.node_on_demand_count >= 0 && var.node_on_demand_count <= var.node_max
+    error_message = "node_on_demand_count는 0 이상 node_max 이하여야 한다."
+  }
+
+  validation {
+    condition     = var.node_spot_count + var.node_on_demand_count <= var.node_max
+    error_message = "node_spot_count + node_on_demand_count는 node_max 이하여야 한다."
+  }
+}
+
+variable "node_root_volume_gb" {
+  description = "노드 루트 디스크(gp3) 크기 GiB. 사용 신청서 v17 기준 30"
+  type        = number
+  default     = 30
 }
 
 variable "node_min" {
@@ -170,14 +198,8 @@ variable "node_min" {
   default     = 0
 }
 
-variable "node_desired" {
-  description = "근무시간 노드 수. 가용 영역 a·b·c에 2대씩 나뉜다. 영역 하나가 멈춰도 남은 4대가 전부를 받는다"
-  type        = number
-  default     = 6
-}
-
 variable "node_max" {
-  description = "노드 그룹 최대 수. node_desired보다 작으면 안 된다"
+  description = "노드 그룹마다 최대 수. 두 그룹 합계(node_spot_count + node_on_demand_count)보다 작으면 안 된다"
   type        = number
   default     = 6
 }
@@ -207,9 +229,9 @@ variable "bedrock_inference_mode" {
 }
 
 variable "bedrock_model_ids" {
-  description = "에이전트가 부를 모델. 기본은 Haiku 5.5만. 상위 모델(예: anthropic.claude-sonnet-5-5)은 여기에 더한다(호출 비율 상한은 앱 설정)"
+  description = "에이전트가 부를 모델. 기본 Haiku 5.5 + 상위 모델 Sonnet 5.5(Global 프로필 global.anthropic.claude-sonnet-5-5). 상위 모델은 호출의 10% 이내: IAM으로는 비율을 막을 수 없어 앱 설정(라우팅)이 지킨다"
   type        = list(string)
-  default     = ["anthropic.claude-haiku-5-5"]
+  default     = ["anthropic.claude-haiku-5-5", "anthropic.claude-sonnet-5-5"]
 }
 
 variable "bedrock_fallback_model_ids" {
@@ -279,9 +301,20 @@ variable "force_destroy_data" {
 
 # ---------- 비용 ----------
 variable "budget_limit_usd" {
-  description = "월 예산(USD). 실제 80%, 예측 100%에서 메일 알림. 근거: 사용 신청서 v17 264.44 USD(1/12~1/22). 사전 점검 계정은 10"
+  description = "월 예산(USD). 환경마다 envs/<환경>.tfvars에서 정한다: 교육용 계정(edu) 270(사용 신청서 v17 264.44 USD, 1/12~1/22), 사전 점검(precheck) 20"
   type        = number
   default     = 270
+}
+
+variable "budget_alert_thresholds" {
+  description = "실제 금액이 예산의 몇 %를 넘으면 메일을 보낼지. 예측 100% 알림은 따로 하나 더 있다(예산 하나에 알림 5개까지)"
+  type        = list(number)
+  default     = [50, 80, 100]
+
+  validation {
+    condition     = length(var.budget_alert_thresholds) <= 4 && alltrue([for t in var.budget_alert_thresholds : t > 0])
+    error_message = "알림 비율은 4개 이하, 0보다 커야 한다(예측 100% 알림을 합쳐 5개 한도)."
+  }
 }
 
 variable "budget_emails" {
@@ -322,9 +355,9 @@ variable "cloudtrail_s3_retention_days" {
 }
 
 variable "enable_guardduty" {
-  description = "GuardDuty 탐지기. 계정에 이미 있거나(조직 관리) 권한이 없으면 false"
+  description = "GuardDuty 탐지기. 기본은 끔(사용 신청서 비용 확인 전). 켜려면 envs/<환경>.tfvars에 true. 계정에 이미 있거나(조직 관리) 권한이 없으면 false로 둔다"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "enable_backup" {

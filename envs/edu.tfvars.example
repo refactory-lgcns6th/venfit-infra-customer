@@ -10,15 +10,19 @@ budget_emails = ["TODO(사람)"]
 # TODO(사람): kubectl 접속을 허용할 팀 공인 IP 목록(각 /32). https://checkip.amazonaws.com
 eks_public_endpoint_cidrs = ["TODO(사람)/32"]
 
-budget_limit_usd   = 270 # 신청서 v17 264.44 USD
+budget_limit_usd   = 270 # 신청서 v17 264.44 USD. 50·80·100% 알림
 install_k8s_addons = true
 
-# 1/12~1/15 SPOT. 1/15(금) 18:00 노드가 0대가 된 뒤 ON_DEMAND로 바꿔 apply (README "Spot → 온디맨드 전환")
-node_capacity_type = "SPOT"
+# 1/12~1/15 Spot 6대. 1/15(금) 18:00 노드가 0대가 된 뒤 대수를 옮겨(0 / 6) apply.
+# 노드 그룹은 교체되지 않고 다음 평일 08:50 스케줄이 온디맨드 6대로 올린다 (README "Spot → 온디맨드 전환")
+node_spot_count      = 6
+node_on_demand_count = 0
 
 # 교육용 계정에서 IAM 역할·탐지기를 만들 수 없으면 끈다(00_preflight.sh, docs/required-permissions.md)
 # enable_work_hours_schedule = false
-# enable_guardduty           = false
+
+# GuardDuty는 기본 꺼짐. 켜려면 true(계정에 탐지기가 이미 있으면 켜지 않는다)
+# enable_guardduty = true
 
 # 알림(alerts.tf, Argo CD). 주소는 비밀이라 이 예시가 아닌 실제 tfvars에만 쓴다
 # aws_alert_slack_webhook_url  = "https://hooks.slack.com/services/..."

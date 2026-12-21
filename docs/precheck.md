@@ -3,7 +3,7 @@
 1/12 교육용 계정 본 배포 전에, 같은 코드를 **팀원 개인 계정**에서 만들어 확인하고 **같은 날 전부 지운다**.
 개인 계정은 관리자 권한이라, 여기서 실제로 쓴 권한을 뽑아 교육용 계정 권한 요청의 근거로 쓴다([required-permissions.md](required-permissions.md)).
 
-- 비용: 하루 약 7~10 USD(신청서와 별도. Aurora t4g.medium 3개와 ES 디스크로 v15 때보다 조금 늘어난다). 예산 경보는 10 USD.
+- 비용: 하루 약 7~10 USD(신청서와 별도. Aurora t4g.medium 3개와 ES 디스크로 v15 때보다 조금 늘어난다). 예산 경보는 20 USD(50·80·100%).
 - GuardDuty는 켜지 않는다(`enable_guardduty = false`).
 - 3개 영역·노드 6대·Aurora 3개(writer·reader·reader)·Elasticsearch 3노드는 본 배포와 같게 둔다. Aurora 인스턴스는 writer 다음에 reader를 만들어 apply가 v15 때보다 10~15분 길어질 수 있다.
 - 스케줄은 끄고(`enable_work_hours_schedule = false`) 당일 수동으로 시험한다.
@@ -18,8 +18,8 @@
   | `db_deletion_protection` | false | true(1/23 삭제 직전에 false) | Aurora 클러스터를 지울 수 있게 |
   | `db_skip_final_snapshot` | true | false | 마지막 스냅샷이 남으면 요금과 이름 충돌 |
   | `enable_backup_vault_lock` | false | true(`backup_vault_lock_mode = "governance"`) | 잠금이 있으면 보관 기간(7일) 안에는 복구 지점을 못 지운다. compliance 모드는 1/23에 보관소를 못 지워 쓰지 않는다 |
-  | `enable_guardduty` | false | true(계정 허용 시) | |
-  | `budget_limit_usd` | 10 | 270 | |
+  | `enable_guardduty` | false(기본) | false(기본). 켜려면 true(계정 허용 시) | |
+  | `budget_limit_usd` | 20 | 270 | 실제 50·80·100% + 예측 100% 메일 |
 
 계정 이식성: 계정 ID·역할 ARN·버킷 이름은 코드에 적지 않는다. 버킷 이름에는 계정 ID를 붙인다(`data.aws_caller_identity`). state 버킷도 계정마다 bootstrap이 만들고, 잠금은 S3 잠금 파일(`use_lockfile`)이라 DynamoDB 잠금 테이블이 없다. 계정마다 `backend.<환경>.hcl`을 따로 둔다(예시만 커밋).
 

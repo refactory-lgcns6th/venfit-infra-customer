@@ -12,7 +12,7 @@
 | 파일 | 자원 | 비고 |
 |---|---|---|
 | `network.tf` | VPC: 가용 영역 a·b·c마다 퍼블릭(NAT, 영역마다 1개), 프라이빗(EKS 노드·내부 ALB), DB 서브넷, 모두 9개. S3 게이트웨이 엔드포인트, 가상 프라이빗 게이트웨이, VPC 흐름 로그 | 유료 인터페이스 엔드포인트 없음 |
-| `security.tf` | CloudTrail(S3 + CloudWatch Logs), GuardDuty, AWS Backup(Aurora 클러스터, 보관소 잠금) | 항목별 `enable_*`(기본 true) |
+| `security.tf` | CloudTrail(S3 + CloudWatch Logs), GuardDuty, AWS Backup(Aurora 클러스터, 보관소 잠금) | 항목별 `enable_*`(기본 true, `enable_guardduty`만 false) |
 | `alerts.tf` | GuardDuty 탐지(심각도 7 이상)·Backup 실패 → EventBridge API 대상 → Slack 수신 웹훅 | `aws_alert_slack_webhook_url`(tfvars에만, 비우면 안 만듦) |
 | `vpn.tf` | 고객 게이트웨이, Site-to-Site VPN(정적 경로), 터널 정보 비밀 값 | `enable_vpn`(기본 true) |
 | `demo_onprem.tf` | 시연용 온프레미스: VPC, EIP, EC2 t3.large(strongSwan + ERP 2종 + Keycloak + 메일 서버), 시연용 비밀 값. 팀원은 SSM 포트 포워딩으로 접속 | `enable_demo_onprem`(기본 true) |
@@ -60,7 +60,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
   - Billing 콘솔에서 비용 할당 태그 `Component`를 활성화한다(아래 "비용").
   - 비밀 값 넣기(콘솔이나 CLI): `venfit-customer-a/erp`(시연이면 아래 "벤핏(BE) 연결 값"), `central`, `web-search`, `slack`
   - VPN 터널 확인: VPC 콘솔 → Site-to-Site VPN 연결에서 터널이 UP인지 본다(근무시간에만, 시연 EC2가 켜져 있을 때).
-- 1/15(금) 18:00 노드가 0대가 된 뒤 `node_capacity_type = "ON_DEMAND"` → PR에서 plan 확인 → 사람이 apply(아래 "Spot → 온디맨드 전환"). 1/23에 전체 삭제한다.
+- 1/15(금) 18:00 노드가 0대가 된 뒤 대수를 옮긴다(`node_spot_count = 0`, `node_on_demand_count = 6`) → PR에서 plan 확인 → 사람이 apply(아래 "Spot → 온디맨드 전환"). 1/23에 전체 삭제한다.
 - 모든 변수 설명은 `terraform.tfvars.example`과 `variables.tf`에 있다.
 
 ## 네임스페이스와 서비스 계정 (아키텍처 v2.0)
@@ -252,13 +252,13 @@ EC2 셸이 필요하면 `aws ssm start-session --target $ID`.
 
 | 자원 | 구성 | 끄는 변수 |
 |---|---|---|
-| 노드 | t3.large 6대, 영역마다 2대. 영역 하나가 멈추면 남은 4대가 전부를 받는다 | `node_desired` |
+| 노드 | t3.large 6대, 영역마다 2대. 영역 하나가 멈추면 남은 4대가 전부를 받는다. Spot·온디맨드 그룹 두 개에 나눠 둔다 | `node_spot_count`·`node_on_demand_count` |
 | NAT | 영역마다 1개(3개, 공인 IP도 3개). 각 영역은 자기 NAT로 나간다 | `nat_per_az = false`(a에 1개) |
 | DB | Aurora writer(a) + reader(b, c). writer가 죽으면 reader가 30초 안팎에 승격. 저장소는 3개 영역 자동 복제 | `db_reader_count = 0`(writer 하나) |
 | 검색·로그 | Elasticsearch 3노드(영역마다 1, 복제본 1개). venfit-deploy | - |
 
 - 끄는 변수는 사전 점검이나 비용 절감 때만 쓴다. 본 배포는 기본값(켬) 그대로 둔다.
-- `terraform output ha_status`로 NAT 개수(3), Aurora 인스턴스 영역(a·b·c), 노드 구매 방식·수(6), 노드 서브넷(영역마다 1개)을 확인한다.
+- `terraform output ha_status`로 NAT 개수(3), Aurora 인스턴스 영역(a·b·c), 노드 그룹별 대수(합계 6), 노드 서브넷(영역마다 1개)을 확인한다.
 
 미리 확인 (계정을 받으면, `scripts/precheck/00_preflight.sh`)
 - 온디맨드 vCPU 한도 16 이상: 노드 6대 × 2 vCPU = 12 + 시연 EC2 2 = 14. Service Quotas의 "Running On-Demand Standard instances".
@@ -269,10 +269,10 @@ EC2 셸이 필요하면 `aws ssm start-session --target $ID`.
 ### Spot → 온디맨드 전환 (1/15 금요일 저녁)
 
 - 1/12~1/15는 Spot(`t3.large`, `t3a.large`), 1/16~1/22는 온디맨드로 운영한다.
-- **구매 방식이 바뀌면 노드 그룹이 새로 만들어진다**(기존 노드를 지우고 교체). 그래서 노드가 0대인 때 바꾼다.
-  1. 1/15(금) 18:00 스케줄이 노드를 0대로 내린 뒤 `envs/edu.tfvars`에 `node_capacity_type = "ON_DEMAND"` → PR에서 plan 확인(노드 그룹 교체) → 사람이 main에서 apply.
-  2. 새 노드 그룹이 생기면 ASG 이름이 바뀐다. 스케줄(`aws_autoscaling_schedule`)도 같은 apply에서 새 ASG로 다시 걸린다. plan에 둘 다 나오는지 본다.
-  3. 1/18(월) 08:50에 온디맨드 6대가 뜨는지 확인한다.
+- 노드 그룹은 처음부터 두 개다: `spot`(SPOT, `t3.large`·`t3a.large`)과 `on_demand`(ON_DEMAND, `t3.large`). 구매 방식은 그룹마다 고정이라 **노드 그룹이 다시 만들어지지 않는다.** 대수만 옮긴다.
+  1. 1/15(금) 18:00 스케줄이 노드를 0대로 내린 뒤 `envs/edu.tfvars`에 `node_spot_count = 0`, `node_on_demand_count = 6` → PR에서 plan 확인(바뀌는 것은 ASG 예약 조정 `nodes_*_up`의 desired 값뿐) → 사람이 main에서 apply.
+  2. 모듈이 노드 그룹의 desired 변경을 무시하므로, 그 자리에서 노드가 뜨지는 않는다. 다음 평일 08:50 예약 조정이 새 대수로 올린다.
+  3. 1/18(월) 08:50에 온디맨드 6대가 뜨는지 확인한다(`kubectl get nodes -L eks.amazonaws.com/capacityType`).
 - Spot을 못 얻은 영역이 있으면 6대가 고르게 나뉘지 않을 수 있다. `kubectl get nodes -L topology.kubernetes.io/zone`으로 본다.
 
 ### 장애 전환 시험 (1/12~1/16 중, 사람이 실행)

@@ -18,8 +18,8 @@
 |---|---|---|---|---|
 | eks | EKS 컨트롤 플레인 1.35 (표준 지원, 2027-03-27까지) | 1 × 264시간 | `eks.tf` | |
 | nodes | Spot t3.large/t3a.large (1/12~1/15) | 6대 × 9.17시간 × 4일 ≈ 220 인스턴스시간 | `eks.tf`, `schedule.tf` | |
-| nodes | 온디맨드 t3.large (1/18~1/22) | 6대 × 9.17시간 × 5일 ≈ 275 인스턴스시간 | `eks.tf`(`node_capacity_type`) | |
-| nodes | 노드 EBS (gp3 30GB, 노드마다) | 노드가 있을 때만 | `eks.tf` | |
+| nodes | 온디맨드 t3.large (1/18~1/22) | 6대 × 9.17시간 × 5일 ≈ 275 인스턴스시간 | `eks.tf`(`node_on_demand_count`) | |
+| nodes | 노드 EBS (gp3 30GB, 노드마다, `node_root_volume_gb`) | 노드가 있을 때만 | `eks.tf` | |
 | nat | NAT 게이트웨이 (a·b·c) | 3 × 264시간 + 처리 데이터(GB) | `network.tf`(`nat_per_az`) | 확인 필요: 처리 데이터 GB 가정 |
 | nat | 공인 IPv4 (NAT EIP) | 3 × 264시간 | `network.tf` | |
 | alb | 내부 ALB | 1 × 264시간 + LCU | 앱 Ingress(ALB 컨트롤러) | |
