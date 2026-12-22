@@ -8,7 +8,7 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 일정 (작업 지시 v6)
 - 12/22(화): 팀원 개인 계정에서 사전 점검 하루. 오전 고객사 만들고 지우기, 오후 중앙 만들고 지우기(동시에 띄우지 않음). [precheck.md](precheck.md)
 - 1/12(화): 교육용 계정에 본 배포. AWS 사용 기간 1/12~1/22
-- 1/15(금) 16시: 주차 전환(phase 1 → 2, Aurora·Neptune 복제본, NAT b·c, 온디맨드 노드)
+- 1/15(금) 16시: 주차 전환(phase 1 → 2, Aurora 복제본, NAT b·c, 온디맨드 노드)
 - 매주 월요일 아침: 새 노드 AMI가 나왔는지 확인, 긴급 보안 수정이 있을 때만 교체([node-patching.md](node-patching.md))
 - 1/23(토): 전부 삭제
 
@@ -66,14 +66,14 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 
 ## 6. 1/15(금) 16시: 주차 전환(phase 1 → 2)
 
-README "1/15 주차 전환"을 따른다. 인스턴스를 더하려면 Aurora·Neptune이 켜져 있어야 해서 16시에 한다.
+README "1/15 주차 전환"을 따른다. 인스턴스를 더하려면 Aurora가 켜져 있어야 해서 16시에 한다.
 
-- ☐ (낮) `envs/edu.tfvars`에서 `phase = 2`로 바꾸는 PR을 올리고 plan을 본다. 더해짐: Neptune replica b·c, Aurora reader c, NAT·EIP·라우팅 b·c. replace·destroy가 0이어야 한다.
+- ☐ (낮) `envs/edu.tfvars`에서 `phase = 2`로 바꾸는 PR을 올리고 plan을 본다. 더해짐: Aurora reader c, NAT·EIP·라우팅 b·c. replace·destroy가 0이어야 한다.
 - ☐ (사람, 16시) main에서 Run workflow로 apply한다.
-- ☐ 복제본이 `available`이 될 때까지 기다린다(Aurora 3개, Neptune 3개).
+- ☐ 복제본이 `available`이 될 때까지 기다린다(Aurora 3개).
 - ☐ NAT 3개를 확인하고, b·c 프라이빗 라우팅 테이블이 각자 NAT를 가리키는지 본다.
 - ☐ 온디맨드 노드 6대를 확인한다. 바로 보려면 사람이 ASG 대수를 옮기고, 아니면 1/18(월) 08:50에 본다.
-- ☐ 18시: 노드 0대, Aurora·Neptune·시연 EC2가 중지됐는지 본다.
+- ☐ 18시: 노드 0대, Aurora·시연 EC2가 중지됐는지 본다.
 - ☐ 문제가 있으면 `phase = 1`로 되돌린다(평일 근무시간 안에, 클러스터가 켜져 있을 때).
 
 ## 7. 1/23(토): 정리

@@ -16,7 +16,7 @@ budget_limit_usd = 20 # 사전 점검(개인 계정). 50·80·100% 알림
 # 20_apply.sh가 1차는 false, 2차는 true로 덮어쓴다. 이후 plan·destroy를 위해 true로 둔다
 install_k8s_addons = true
 
-# 1주차 구성(phase.tf): Spot 6대, NAT a 1개, Aurora writer·reader(b), Neptune primary(a)
+# 1주차 구성(phase.tf): Spot 6대, NAT a 1개, Aurora writer·reader(b)
 phase = 1
 
 # 정기 스케줄은 끈다. 당일 시험은 둘 중 하나: 30_verify.sh 6번(손), 또는 아래 일회성 시험(docs/precheck.md)
