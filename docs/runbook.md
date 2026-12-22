@@ -55,6 +55,7 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 - ☐ (사람) 알림 채널이 정해지면 `envs/edu.tfvars`에 `argocd_slack_channel`과 `aws_alert_slack_webhook_url`(Slack 수신 웹훅)을 넣고 plan → apply.
 - ☐ venfit-deploy `ACCOUNT_ID` 자리를 실제 계정 번호로 바꾸는 PR.
 - ☐ (사람) `kubectl apply -n argocd -f argocd/root.yaml` (venfit-deploy, 처음 한 번만). 사전 점검 시험 앱(`precheck-app`)이 남아 있으면 `kubectl -n argocd delete application precheck-app`.
+- ☐ (사람) 그래프 첫 묶음: 중앙에서 받은 기준 덤프(그 시점의 중앙 그래프)와 manifest를 mirror 버킷 `graph/`에 올린다(순서는 venfit-deploy `apps/neo4j/README.md` "처음 설치할 때"). 올릴 때까지 Neo4j 파드는 `Init`에서 기다린다.
 - ☐ `kubectl get secretstore -A`가 모두 Ready인지 본다.
 
 ## 5. 운영 기간 (1/12 ~ 1/22)

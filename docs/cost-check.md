@@ -27,10 +27,11 @@
 | rds | Aurora PostgreSQL 16 db.t4g.medium: 1주차 2개(a·b), 2주차 3개(a·b·c) | 2 × 9.33 × 4 + 3 × 9.33 × 5 ≈ 215 인스턴스시간 | `aurora.tf`, `phase.tf`, `schedule.tf` | t4g CPU 크레딧 초과 요금은 사전 점검에서 나오지 않음(부하가 적었다. 1/12 주에 다시 본다) |
 | rds | Aurora 저장 공간(한 벌, 3개 영역 복제)·I/O·백업(7일) | 264시간 (중지 중에도 저장 과금) | `aurora.tf` | 서울 단가 확인 필요 |
 | nodes | Elasticsearch 3노드 gp3 20Gi × 3, Kibana | 264시간 | venfit-deploy | 노드 메모리 2Gi × 3 + 1Gi |
+| storage | Neo4j 3개 gp3 10Gi × 3(StorageClass `gp3`) | 264시간(꺼져 있어도 과금). 30GB × 0.0912 × 11/31 ≈ 1.0 USD | venfit-deploy | 그래프가 밤에 지워지지 않게 남긴다 |
 | demo-onprem | 시연 EC2 t3.medium(v9) | 9.33시간 × 9일 ≈ 84시간 | `demo_onprem.tf`, `schedule.tf` | |
 | demo-onprem | 시연 EC2 EBS gp3 40GB | 264시간 (중지 중에도 과금) | `demo_onprem.tf` | |
 | demo-onprem | 공인 IPv4 (시연 EIP) | 1 × 264시간 (중지 중에도 과금) | `demo_onprem.tf` | |
-| storage | 비밀 값 `neo4j-auth` 1개, S3 `mirror/graph/`(기준 덤프·변경분) | 0.40 USD/월 × 11/31 ≈ 0.15 USD + 몇 GB 이하 | `platform.tf`, `s3.tf` | Neo4j 파드는 노드 안에서 돌아 따로 요금이 없다 |
+| storage | 비밀 값 `neo4j-auth` 1개, S3 `mirror/graph/`(기준 덤프·변경분) | 0.40 USD/월 × 11/31 ≈ 0.15 USD + 몇 GB 이하 | `platform.tf`, `s3.tf` | Neo4j 파드는 노드 안에서 돌아 따로 요금이 없다(볼륨은 위 줄) |
 | storage | S3(documents, mirror, audit, es-snapshots), Secrets Manager 비밀 값 수 | 사용량 | `s3.tf`, `platform.tf` | |
 | ci | ECR(앱 이미지 6개 저장소), S3 sbom, Jenkins gp3-ci 10Gi | 사용량, 볼륨은 264시간 | `platform.tf`, `s3.tf`, `eks_addons.tf` | |
 | messaging | SQS | 요청 수 | `messaging.tf` | |
@@ -87,7 +88,7 @@
 | EBS gp3 | 0.0912 / GB-월 | 실측 |
 | Secrets Manager | 0.40 / 비밀 값-월 | 실측 |
 
-**교육용 계정(1/12~1/22) 예상: 약 177 USD** = 위 표의 사용량 × 단가 약 160 + 시연 연장 18시간 약 17(1시간에 약 1.0). Neptune이 있던 때의 약 210에서 Neptune 몫(약 181시간과 연장 18시간 × 3개, 시간당 0.1424)을 뺐다. NAT 처리 데이터는 하루 10 GB × 9일, 비밀 값과 EBS는 어림으로 넣었다. **Bedrock 토큰, 로그 수집·저장, S3, ALB LCU, Aurora I/O, 세금은 들어 있지 않다.** 신청서 227.58 USD와의 차이(약 50 USD)에서 나간다.
+**교육용 계정(1/12~1/22) 예상: 약 178 USD** = 위 표의 사용량 × 단가 약 161 + 시연 연장 18시간 약 17(1시간에 약 1.0). Neptune이 있던 때의 약 210에서 Neptune 몫(약 181시간과 연장 18시간 × 3개, 시간당 0.1424)을 빼고, Neo4j 볼륨 약 1을 더했다. NAT 처리 데이터는 하루 10 GB × 9일, 비밀 값과 EBS는 어림으로 넣었다. **Bedrock 토큰, 로그 수집·저장, S3, ALB LCU, Aurora I/O, 세금은 들어 있지 않다.** 신청서 227.58 USD와의 차이(약 49 USD)에서 나간다.
 
 ## 맞춰 볼 질문
 

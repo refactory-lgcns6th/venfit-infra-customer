@@ -1,6 +1,6 @@
 # documents : 견적서 원본(차수별 전부), 메일 원문, 에이전트 탐색 원문
 # mirror    : staging/ 은 중앙에서 받은 Parquet 묶음을 적재 전 잠시 두는 곳(14일 뒤 삭제)
-#             graph/ 는 Neo4j 기준 덤프·변경분·manifest(지우지 않는다. 노드가 켜지는 아침마다 파드가 여기서 다시 적재한다)
+#             graph/ 는 Neo4j 기준 덤프·변경분·manifest(지우지 않는다. 파드는 새 변경분만 받고, 볼륨이 새로 만들어지면 여기서 처음부터 다시 채운다)
 # audit     : 앱 감사 로그 (백엔드는 쓰기만, 1년 보관, 앱 역할의 삭제는 버킷 정책으로 거부)
 # es-snapshots : Elasticsearch 스냅샷(운영 로그·검색 사본, 30일). 원본은 Aurora라 지워져도 다시 만들 수 있다
 # sbom      : 이미지별 SBOM (Jenkins 5단계)

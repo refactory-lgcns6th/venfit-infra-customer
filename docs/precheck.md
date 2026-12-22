@@ -93,7 +93,7 @@
 | 09:10 | `make precheck-bootstrap` | **사전 점검 추적·Access Analyzer 역할 먼저**, 그다음 state 버킷, `backend.precheck.hcl` | |
 | 09:15 | `make precheck-apply` | 1차(클러스터) → 2차(애드온) → 다시 plan(변경 0). 약 30분(실측 12/19: 1차 13분, 12/20: 1차 13분·2차 3분). 시각은 `precheck-results/precheck/apply-times.md`, plan은 `plan-1-cluster.json`·`plan-2-addons.json`(InfraFit 입력, 커밋·공유 금지) | 1 |
 | 09:50 | `make precheck-verify` | 노드·애드온, IRSA·Bedrock, VPN·ALB·ERP·네트워크 정책, Aurora writer·reader·영역, ES 3노드·Kibana, Valkey, ECR 푸시·Argo CD, CloudTrail·예산, 스케줄 수동. 30~45분(실측 12/19 약 45분, 12/20 약 30분) | 2~6 |
-| 10:25 | `make precheck-neo4j` | Neptune 자원 0, Neo4j 파드 3개가 영역마다 1개 Ready, 조회 성공·`CREATE` 거부, 라벨 없는 파드의 7687 차단, 합성 덤프 1 + 변경분 2 적재 시간, 변경분을 더해 하나씩 다시 시작하는 동안 10초마다 조회. 15분 안팎. venfit-deploy의 `apps/neo4j`를 받아 쓴다(병합 전이면 `DEPLOY_REF=<브랜치>`). **`root.yaml`을 적용하기 전에만** 돌린다. 결과 `neo4j.md`, 단계별 시간 `neo4j.log` | 3·4 |
+| 10:25 | `make precheck-neo4j` | Neptune 자원 0, Neo4j 파드 3개가 영역마다 1개 Ready, 조회 성공·`CREATE` 거부, 라벨 없는 파드의 7687 차단, 합성 덤프 1 + 변경분 2 적재 시간, 변경분을 더해 하나씩 다시 시작하는 동안 10초마다 조회(새 변경분만 넣는지), 3개를 모두 껐다 켜도 데이터가 남는지. 20분 안팎. venfit-deploy의 `apps/neo4j`를 받아 쓴다(병합 전이면 `DEPLOY_REF=<브랜치>`). **`root.yaml`을 적용하기 전에만** 돌린다. 결과 `neo4j.md`, 단계별 시간 `neo4j.log` | 3·4 |
 | 10:40 | `make precheck-permissions` | bootstrap이 만든 사전 점검 추적·역할로 실제 쓴 권한 뽑기(입력 값 없음, 추적을 지우기 전에). 2~3분. 시작 시각을 바꾸려면 `START_TIME=<UTC ISO 8601>` | |
 | 10:50 | `make precheck-destroy` → `make precheck-leftovers` | ES·로드 밸런서·볼륨 먼저(Jenkins는 0대로 줄인 뒤), `terraform destroy`(약 40분, 12/19 destroy만 932초). leftovers가 사전 점검 추적·역할도 지운다. 남은 유료 자원 찾기 | 8 |
 | 11:35 | 계정 주인에게 leftovers 결과 알리기 | VPN 연결·가상 프라이빗 게이트웨이·고객 게이트웨이가 남지 않았다(계정 주인 요청) | |
