@@ -39,6 +39,8 @@ output "irsa_role_arns" {
     jenkins_push = module.irsa_jenkins_push.iam_role_arn
     es_snapshot  = module.irsa_es_snapshot.iam_role_arn
     grafana      = module.irsa_grafana.iam_role_arn
+    graph_sync   = module.irsa_graph["sync"].iam_role_arn
+    graph_loader = module.irsa_graph["loader"].iam_role_arn
   }
 }
 

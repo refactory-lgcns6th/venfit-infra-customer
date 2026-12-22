@@ -11,13 +11,15 @@ locals {
       module.irsa_jenkins_push.iam_role_arn,
       module.irsa_es_snapshot.iam_role_arn,
       module.irsa_grafana.iam_role_arn,
+      module.irsa_graph["sync"].iam_role_arn,
+      module.irsa_graph["loader"].iam_role_arn,
     ],
     [for m in module.irsa_secret_reader : m.iam_role_arn],
   )
   log_bucket_protected_actions = ["s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutLifecycleConfiguration", "s3:PutBucketPolicy", "s3:DeleteBucketPolicy"]
 
   namespaces = {
-    app           = "venfit-app"    # 웹·백엔드, 동기화 작업(mirror), 이벤트 처리기, 스케줄러
+    app           = "venfit-app"    # 웹·백엔드, 동기화 작업(mirror, graph-sync), Neo4j(읽기 전용 사본), 이벤트 처리기, 스케줄러
     erp           = "venfit-erp"    # ERP 어댑터 (ERP와 통신하는 유일한 서비스)
     agent         = "venfit-agent"  # 에이전트, Valkey(Redis 대체)
     crawl         = "venfit-crawl"  # 웹 탐색
@@ -60,7 +62,7 @@ module "irsa_ebs_csi" {
 # auth.jwt.serviceAccountRef 로 그 네임스페이스의 서비스 계정 secret-reader 역할을 쓴다(README).
 locals {
   secret_reader_arns = {
-    app           = [aws_secretsmanager_secret.central.arn, aws_rds_cluster.this.master_user_secret[0].secret_arn, aws_secretsmanager_secret.db_endpoints.arn, aws_secretsmanager_secret.valkey.arn]
+    app           = [aws_secretsmanager_secret.central.arn, aws_rds_cluster.this.master_user_secret[0].secret_arn, aws_secretsmanager_secret.db_endpoints.arn, aws_secretsmanager_secret.valkey.arn, aws_secretsmanager_secret.neo4j_auth.arn]
     agent         = [aws_secretsmanager_secret.valkey.arn] # Valkey 비밀번호만(에이전트 파드 역할은 여전히 Bedrock만)
     erp           = [aws_secretsmanager_secret.erp.arn]
     crawl         = [aws_secretsmanager_secret.web_search.arn]
@@ -297,6 +299,61 @@ module "irsa_mirror" {
     main = {
       provider_arn               = module.eks.oidc_provider_arn
       namespace_service_accounts = ["${local.namespaces.app}:mirror"]
+    }
+  }
+}
+
+# ---------- 그래프(Neo4j Community 읽기 전용 사본, 작업 지시 v10): mirror 버킷 graph/ 경로만 ----------
+#   graph-sync   : 중앙 묶음의 그래프 파일(기준 덤프·변경분·manifest)을 서명 확인 뒤 graph/에 둔다. 읽기·쓰기
+#                  중앙 묶음은 배포 API의 서명 URL로 받으므로 중앙 계정 권한은 없다. Neo4j는 AWS IAM을 쓰지 않아 DB 권한도 없다
+#   graph-loader : Neo4j 파드의 초기화 컨테이너가 graph/를 읽는다. 읽기만
+# 백엔드의 그래프 조회(graph_query)는 AWS 권한이 필요 없어 역할을 두지 않는다(Neo4j 계정은 비밀 값 neo4j-auth).
+locals {
+  graph_roles = {
+    sync   = { service_account = "graph-sync", object_actions = ["s3:GetObject", "s3:PutObject"] }
+    loader = { service_account = "graph-loader", object_actions = ["s3:GetObject"] }
+  }
+}
+
+data "aws_iam_policy_document" "graph" {
+  for_each = local.graph_roles
+
+  statement {
+    sid       = "GraphObjects"
+    actions   = each.value.object_actions
+    resources = ["${aws_s3_bucket.this["mirror"].arn}/graph/*"]
+  }
+  # 없는 파일을 403이 아니라 404로 구분하려면 목록 권한이 있어야 한다
+  statement {
+    sid       = "ListGraphPrefix"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.this["mirror"].arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["graph/*"]
+    }
+  }
+}
+
+resource "aws_iam_policy" "graph" {
+  for_each = local.graph_roles
+  name     = "${local.name}-graph-${each.key}"
+  policy   = data.aws_iam_policy_document.graph[each.key].json
+}
+
+module "irsa_graph" {
+  source   = "terraform-aws-modules/iam/aws//modules/iam-role-for-service-accounts-eks"
+  version  = "~> 5.48"
+  for_each = local.graph_roles
+
+  role_name        = "${local.name}-graph-${each.key}"
+  role_policy_arns = { graph = aws_iam_policy.graph[each.key].arn }
+
+  oidc_providers = {
+    main = {
+      provider_arn               = module.eks.oidc_provider_arn
+      namespace_service_accounts = ["${local.namespaces.app}:${each.value.service_account}"]
     }
   }
 }
