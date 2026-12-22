@@ -1,0 +1,2 @@
+precheck/neo4j/*.dump binary
+precheck/neo4j/*.cypher text eol=lf

@@ -48,6 +48,7 @@ make precheck-preflight  ENV=<환경>   # 00 조회만: 자격 증명, 한도, �
 make precheck-bootstrap  ENV=<환경>   # 10 (사전 점검) 추적·Access Analyzer 역할 먼저, state 버킷 + backend.<환경>.hcl
 make precheck-apply      ENV=<환경>   # 20 1차(클러스터) -> 2차(애드온) -> 다시 plan(변경 0)
 make precheck-verify     ENV=<환경>   # 30 노드·IRSA·네트워크·배포 경로·운영 확인
+make precheck-neo4j      ENV=<환경>   # Neo4j 확인(verify 다음, root.yaml 적용 전)
 make precheck-failover   ENV=edu      # 40 장애 전환(1/12~1/16 교육용 계정에서만)
 make precheck-link       ENV=<환경>   # 50 중앙 배포 API 연결 시험(중앙 값은 실행할 때 입력, docs/precheck.md)
 make precheck-permissions ENV=<환경>  # 80 실제로 쓴 권한 뽑기(destroy 전에)

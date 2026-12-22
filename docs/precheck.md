@@ -93,6 +93,7 @@
 | 09:10 | `make precheck-bootstrap` | **사전 점검 추적·Access Analyzer 역할 먼저**, 그다음 state 버킷, `backend.precheck.hcl` | |
 | 09:15 | `make precheck-apply` | 1차(클러스터) → 2차(애드온) → 다시 plan(변경 0). 약 30분(실측 12/19: 1차 13분, 12/20: 1차 13분·2차 3분). 시각은 `precheck-results/precheck/apply-times.md`, plan은 `plan-1-cluster.json`·`plan-2-addons.json`(InfraFit 입력, 커밋·공유 금지) | 1 |
 | 09:50 | `make precheck-verify` | 노드·애드온, IRSA·Bedrock, VPN·ALB·ERP·네트워크 정책, Aurora writer·reader·영역, ES 3노드·Kibana, Valkey, ECR 푸시·Argo CD, CloudTrail·예산, 스케줄 수동. 30~45분(실측 12/19 약 45분, 12/20 약 30분) | 2~6 |
+| 10:25 | `make precheck-neo4j` | Neptune 자원 0, Neo4j 파드 3개가 영역마다 1개 Ready, 조회 성공·`CREATE` 거부, 라벨 없는 파드의 7687 차단, 합성 덤프 1 + 변경분 2 적재 시간, 변경분을 더해 하나씩 다시 시작하는 동안 10초마다 조회. 15분 안팎. venfit-deploy의 `apps/neo4j`를 받아 쓴다(병합 전이면 `DEPLOY_REF=<브랜치>`). **`root.yaml`을 적용하기 전에만** 돌린다. 결과 `neo4j.md`, 단계별 시간 `neo4j.log` | 3·4 |
 | 10:40 | `make precheck-permissions` | bootstrap이 만든 사전 점검 추적·역할로 실제 쓴 권한 뽑기(입력 값 없음, 추적을 지우기 전에). 2~3분. 시작 시각을 바꾸려면 `START_TIME=<UTC ISO 8601>` | |
 | 10:50 | `make precheck-destroy` → `make precheck-leftovers` | ES·로드 밸런서·볼륨 먼저(Jenkins는 0대로 줄인 뒤), `terraform destroy`(약 40분, 12/19 destroy만 932초). leftovers가 사전 점검 추적·역할도 지운다. 남은 유료 자원 찾기 | 8 |
 | 11:35 | 계정 주인에게 leftovers 결과 알리기 | VPN 연결·가상 프라이빗 게이트웨이·고객 게이트웨이가 남지 않았다(계정 주인 요청) | |
@@ -191,4 +192,5 @@ AWS_PROFILE=<프로필> make precheck-vpn-down   # 같은 대상만 지운다(�
 | Kibana | `kubectl -n observability describe kibana precheck-kb`, ES가 green인지 먼저 본다 |
 | apply 2-addons `mservice.elbv2.k8s.aws` 웹훅 오류 | ALB 컨트롤러가 준비되기 전에 다른 차트가 Service를 만들었다(PR #103에서 순서를 걸었다). `make precheck-apply`를 다시 돌리면 애드온이 있을 때 1-cluster를 건너뛰고 2-addons만 한다 |
 | Valkey | `kubectl -n venfit-agent logs precheck-valkey-check`, `describe pod precheck-valkey`(Docker Hub 이미지 받기, NAT) |
+| Neo4j 확인 | `precheck-results/precheck/neo4j.log`. `Init:0/2`면 받기(`kubectl -n venfit-app logs neo4j-0 -c graph-fetch`: graph-loader 역할, S3 게이트웨이 엔드포인트, DNS), `Init:1/2`면 적재(`-c graph-init`: 해시·버전·노드 수). Pending이면 영역별 노드와 메모리(2Gi). 쓰기 거부·롤링 문제는 venfit-deploy `apps/neo4j/README.md` |
 | 남은 자원 | `99_leftovers.sh`가 사전 점검 추적·역할을 지운 뒤 남은 것을 찾는다. 출력한 명령은 사람이 확인하고 실행. state 버킷은 마지막에 |
