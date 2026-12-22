@@ -352,7 +352,7 @@ variable "force_destroy_data" {
 
 # ---------- 비용 ----------
 variable "budget_limit_usd" {
-  description = "월 예산(USD). 환경마다 envs/<환경>.tfvars에서 정한다: 교육용 계정(edu) 270(사용 신청서 v17 264.44 USD, 1/12~1/22), 사전 점검(precheck) 20"
+  description = "월 예산(USD). 환경마다 envs/<환경>.tfvars에서 정한다: 교육용 계정(edu) 270(사용 신청서 v20 254.65 USD, 1/12~1/22), 사전 점검(precheck) 20"
   type        = number
   default     = 270
 }
