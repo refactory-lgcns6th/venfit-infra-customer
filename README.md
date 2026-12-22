@@ -1,7 +1,7 @@
 # venfit-infra-customer
 
 **사내 설치형 벤핏** 인프라(Terraform). 벤핏은 SaaS가 아니라 고객사 AWS 계정에 설치하는 제품이다.
-프로젝트에서는 교육용 AWS 계정을 **고객사 A**로 보고 설치한다(서울 리전, 가용 영역 a·b·c). 기준 문서는 **클라우드 아키텍처 v2.6, 사용 신청서 v17(264.44 USD), 작업 지시 v8(2026-12-19 결정: Aurora 3개·Elasticsearch, Redis 대신 Valkey)**이다. AWS는 **1/12~1/22에만** 쓰고 1/23에 전부 지운다.
+프로젝트에서는 교육용 AWS 계정을 **고객사 A**로 보고 설치한다(서울 리전, 가용 영역 a·b·c). 기준 문서는 **클라우드 아키텍처 v2.6, 사용 신청서 v20(254.65 USD), 작업 지시 v8(2026-12-19 결정: Aurora 3개·Elasticsearch, Redis 대신 Valkey)**이다. AWS는 **1/12~1/22에만** 쓰고 1/23에 전부 지운다.
 
 - 거래 내용은 고객사 밖으로 나가지 않는다. 중앙에는 관리자가 승인한 신호(사업자번호, 품목)만 올라간다.
 - 벤핏 중앙 서버 인프라는 [venfit-infra-central](https://github.com/refactory-lgcns6th/venfit-infra-central)에 있고, 두 레포는 서로 참조하지 않는다. 연결은 항상 고객사가 먼저 중앙 배포 API(HTTPS)를 부르는 것뿐이다.
@@ -25,7 +25,7 @@
 | `aurora.tf` | Aurora PostgreSQL 16.16(pgvector), db.t4g.medium 3개: writer(a)·reader(b)·reader(c). 저장소는 3개 영역 자동 복제, writer가 죽으면 reader가 승격 | 비밀번호는 RDS가 Secrets Manager에 자동 생성. 주소는 비밀 값 `db-endpoints`(`host_writer`, `host_reader`) |
 | `s3.tf` | `documents`(첨부 파일·메일 원문), `mirror`(중앙 묶음 임시), `audit`(앱 감사 로그), `es-snapshots`(Elasticsearch 스냅샷, 30일), `sbom` | documents·audit·sbom은 버전 보관 |
 | `messaging.tf` | SQS(PR 등록 이벤트 + DLQ) | 로그인은 고객사 SSO(시연 Keycloak), 메일은 고객사 메일 시스템(시연 EC2 메일 서버). Cognito·SES 없음 |
-| `platform.tf` | ECR(backend, frontend, agent, mirror, erp-adapter, crawler), 비밀 값 자리(erp, central, web-search, slack, slack-deploy), Grafana 관리자 비밀 값(`grafana-admin`, 무작위 비밀번호), 예산(240 USD), PriorityClass 2개 | `mirror` = 동기화 작업 |
+| `platform.tf` | ECR(backend, frontend, agent, mirror, erp-adapter, crawler), 비밀 값 자리(erp, central, web-search, slack, slack-deploy), Grafana 관리자 비밀 값(`grafana-admin`, 무작위 비밀번호), 예산(270 USD), PriorityClass 2개 | `mirror` = 동기화 작업 |
 | `bootstrap/` | state 버킷, GitHub OIDC, plan·apply 역할. 사전 점검만 권한 목록용 추적·Access Analyzer 역할(`create_precheck_trail`, `precheck_trail.tf`) | IAM 권한 없으면 버킷만 |
 
 클러스터 안에서 도는 것(앱 매니페스트는 이 레포 밖, Argo CD로 배포): 웹·백엔드(React·Spring Boot), 에이전트(Python·LangGraph), ERP 어댑터(온프레미스와 통신하는 유일한 서비스), Valkey(Redis 대체, 파드 1개, 영구 저장 없음), 웹 탐색, 동기화 작업(`mirror`), Jenkins, Argo CD, 관측(Fluent Bit·Elasticsearch·Kibana·Grafana·Phoenix), 점검(Falco·Trivy Operator).
@@ -33,7 +33,7 @@
 
 ## 처음 시작하는 순서
 
-날짜별 점검표는 [docs/runbook.md](docs/runbook.md), 사전 점검(12/22)은 [docs/precheck.md](docs/precheck.md), 신청서 v17과 맞춰 볼 사용량 표는 [docs/cost-check.md](docs/cost-check.md), 노드 패치 주기는 [docs/node-patching.md](docs/node-patching.md)에 있다.
+날짜별 점검표는 [docs/runbook.md](docs/runbook.md), 사전 점검(12/22)은 [docs/precheck.md](docs/precheck.md), 신청서 v20과 맞춰 볼 사용량 표는 [docs/cost-check.md](docs/cost-check.md), 노드 패치 주기는 [docs/node-patching.md](docs/node-patching.md)에 있다.
 
 **사전 점검(개인 계정)과 본 배포(교육용 계정)는 같은 코드·같은 스크립트로 한다.** 환경마다 설정 파일만 다르다(예시만 커밋).
 
@@ -351,8 +351,8 @@ PR마다 `terraform fmt`, `validate`, `tflint`와 보안 설정 검사(Trivy 0.7
   - 1/12~1/22 동안 계속: EKS 컨트롤 플레인(1.35, 표준 지원 0.10 USD/시간), NAT(1주차 1개, 2주차 3개), 내부 ALB, Site-to-Site VPN
   - 1주차(1/12~15) phase 1: Spot 노드, NAT 1개, Aurora 2개, Neptune 1개. 2주차(1/18~22) phase 2: 온디맨드 t3a.large, NAT 3개, Aurora·Neptune 3개씩(1/15 16시 전환)
   - 1/23에 전체 삭제한다
-- 사전 점검(12/22)은 팀원 개인 계정에서 하루만 만들고 같은 날 지운다(약 7~10 USD, 신청서와 별도). [docs/precheck.md](docs/precheck.md)
-- 월 예산 경보: `budget_limit_usd`(기본 270 USD, 신청서 v17). 실제 80%, 예측 100%를 넘으면 `budget_emails`로 메일이 간다.
+- 사전 점검(12/22)은 팀원 개인 계정에서 하루만 만들고 같은 날 지운다(신청서와 별도, 12/19~12/21 실측 합계 8.24 USD). [docs/precheck.md](docs/precheck.md)
+- 월 예산 경보: `budget_limit_usd`(기본 270 USD, 신청서 v20 254.65 USD). 실제 50·80·100%, 예측 100%를 넘으면 `budget_emails`로 메일이 간다.
 - 보관: 운영 로그 30일(CloudWatch `log_retention_days`, Elasticsearch), 감사·보안 로그 1년(S3, 앱 역할 삭제 거부). 위 "보안 · 복구 · 보존" 참고.
 - **서비스별 실제 비용 재기:** 주요 자원에 `Component` 태그를 붙였다.
 
