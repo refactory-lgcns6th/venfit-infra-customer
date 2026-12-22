@@ -28,9 +28,10 @@ module "vpc" {
   enable_dns_hostnames = true
   enable_dns_support   = true
 
-  # Site-to-Site VPN: 가상 프라이빗 게이트웨이를 붙이고 프라이빗 라우팅 테이블에 경로를 전파한다
+  # Site-to-Site VPN: 가상 프라이빗 게이트웨이만 붙인다. 프라이빗 라우팅 테이블 경로 전파는 아래 aws_vpn_gateway_route_propagation.private
+  # (모듈의 전파는 count라 phase 1에서 3개가 모두 테이블 a에 걸리고, 1→2 때 [1]·[2]를 지우며 a의 전파를 꺼 버렸다. #124)
   enable_vpn_gateway                 = var.enable_vpn
-  propagate_private_route_tables_vgw = var.enable_vpn
+  propagate_private_route_tables_vgw = false
 
   # VPC 흐름 로그 -> CloudWatch Logs (아키텍처 v2.0). 10분 단위로 모아 보내 양을 줄인다
   enable_flow_log                                 = var.enable_flow_logs
@@ -55,9 +56,33 @@ module "vpc" {
   }
 }
 
+# 프라이빗 라우팅 테이블을 영역 글자로 부른다. phase 1은 a 하나(b·c 서브넷도 테이블 a), phase 2는 a·b·c.
+# 키가 영역 글자라 phase를 바꿔도 a는 그대로 있고 b·c만 생기거나 없어진다(count 순번이 아니어서 교체가 없다).
+locals {
+  private_route_tables = {
+    for i, az in(local.nat_per_az ? var.azs : slice(var.azs, 0, 1)) :
+    substr(az, length(az) - 1, 1) => module.vpc.private_route_table_ids[i]
+  }
+}
+
+# VPN 경로 전파(온프레미스 ERP·메일·SSO 대역). 테이블마다 하나
+resource "aws_vpn_gateway_route_propagation" "private" {
+  for_each       = var.enable_vpn ? local.private_route_tables : {}
+  vpn_gateway_id = module.vpc.vgw_id
+  route_table_id = each.value
+}
+
+# S3 게이트웨이 엔드포인트. 라우팅 테이블 연결은 따로 둔다(#125):
+# route_table_ids 목록으로 두면 2→1 때 테이블 b·c를 먼저 지운 뒤 엔드포인트에서 빼려다 "없는 테이블" 오류가 난다.
+# 연결 자원은 테이블에 의존하므로 연결을 먼저 지우고 테이블을 지운다.
 resource "aws_vpc_endpoint" "s3" {
   vpc_id            = module.vpc.vpc_id
   service_name      = "com.amazonaws.${var.region}.s3"
   vpc_endpoint_type = "Gateway"
-  route_table_ids   = module.vpc.private_route_table_ids
+}
+
+resource "aws_vpc_endpoint_route_table_association" "s3_private" {
+  for_each        = local.private_route_tables
+  vpc_endpoint_id = aws_vpc_endpoint.s3.id
+  route_table_id  = each.value
 }

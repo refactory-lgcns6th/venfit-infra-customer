@@ -277,7 +277,7 @@ EC2 셸이 필요하면 `aws ssm start-session --target $ID`.
 Aurora와 Neptune은 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그래서 켜져 있는 16시에 apply하고, 복제본이 다 뜬 뒤 18시 스케줄로 멈춘다.
 
 1. `envs/edu.tfvars`에서 `phase = 2`로 바꾸는 PR을 올리고 plan을 검토한다. 기대하는 plan은 아래와 같다.
-   - 더해짐: Neptune replica `b`·`c`, Aurora reader `c`, NAT·EIP·프라이빗 라우팅 테이블·NAT 경로 `[1]`·`[2]`
+   - 더해짐: Neptune replica `b`·`c`, Aurora reader `c`, NAT·EIP·프라이빗 라우팅 테이블·NAT 경로 `[1]`·`[2]`, VPN 경로 전파·S3 엔드포인트 연결 `"b"`·`"c"`
    - 그 자리에서 바뀜: b·c 서브넷의 라우팅 테이블 연결, 라우팅 테이블 a의 이름표, ASG 예약 조정의 desired 값
    - **replace·destroy는 0이어야 한다.** 있으면 apply하지 않는다.
 2. 16시에 main에서 Run workflow로 apply한다. 그다음 복제본이 `available`이 될 때까지 기다린다(보통 10~20분).

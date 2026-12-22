@@ -9,7 +9,7 @@
 #   neptune-write (venfit-app:graph-sync)  : 읽기·쓰기·지우기 쿼리 + 일괄 적재. 중앙 묶음의 neptune/ CSV를 적재하는 동기화 작업
 # 일괄 적재(Bulk Loader): 클러스터에 붙인 neptune-loader 역할로 mirror 버킷 neptune/ 경로만 읽는다.
 #   S3 게이트웨이 엔드포인트가 필요하다. DB 서브넷은 VPC 모듈이 프라이빗 라우팅 테이블에 연결하므로
-#   (create_database_subnet_route_table = false) network.tf의 엔드포인트(private_route_table_ids)가 그대로 적용된다.
+#   (create_database_subnet_route_table = false) network.tf의 엔드포인트 연결(aws_vpc_endpoint_route_table_association.s3_private)이 그대로 적용된다.
 #
 # 출처(2026-12-21 확인):
 #   엔진 버전 https://docs.aws.amazon.com/neptune/latest/userguide/engine-releases.html
