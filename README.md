@@ -27,7 +27,7 @@
 | `platform.tf` | ECR(backend, frontend, agent, mirror, erp-adapter, crawler), 비밀 값 자리(erp, central, web-search, slack, slack-deploy), Grafana 관리자 비밀 값(`grafana-admin`, 무작위 비밀번호), 예산(270 USD), PriorityClass 2개 | `mirror` = 동기화 작업 |
 | `bootstrap/` | state 버킷, GitHub OIDC, plan·apply 역할. 사전 점검만 권한 목록용 추적·Access Analyzer 역할(`create_precheck_trail`, `precheck_trail.tf`) | IAM 권한 없으면 버킷만 |
 
-클러스터 안에서 도는 것(앱 매니페스트는 이 레포 밖, Argo CD로 배포): 웹·백엔드(React·Spring Boot), 에이전트(Python·LangGraph), ERP 어댑터(온프레미스와 통신하는 유일한 서비스), Valkey(Redis 대체, 파드 1개, 영구 저장 없음), 웹 탐색, 동기화 작업(`mirror`), Jenkins, Argo CD, 관측(Fluent Bit·Elasticsearch·Kibana·Grafana·Phoenix), 점검(Falco·Trivy Operator).
+클러스터 안에서 도는 것(앱 매니페스트는 이 레포 밖, Argo CD로 배포): 웹·백엔드(React·Spring Boot), 에이전트(Python·LangGraph), ERP 어댑터(온프레미스와 통신하는 유일한 서비스), Valkey(Redis 대체, 파드 1개, 영구 저장 없음), Neo4j Community(부품 스펙 그래프, 읽기 전용 사본 3개, 영역마다 1개), 웹 탐색, 동기화 작업(`mirror`, `graph-sync`), Jenkins, Argo CD, 관측(Fluent Bit·Elasticsearch·Kibana·Grafana·Phoenix), 점검(Falco·Trivy Operator).
 테이블은 여기서 만들지 않는다. 사내 DB 스키마는 BE 레포 마이그레이션이 만든다.
 
 ## 처음 시작하는 순서
@@ -318,6 +318,11 @@ Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그�
   - 클라이언트 라이브러리(Spring Data Redis·Lettuce, redis-py)는 바꾸지 않는다. 주소는 venfit-deploy `apps/valkey/`의 서비스, 비밀번호는 비밀 값 `venfit-customer-a/valkey`의 `password`(에이전트·백엔드 네임스페이스에 ExternalSecret).
   - LangGraph 체크포인터는 `PostgresSaver`(Aurora)를 쓴다. `langgraph-checkpoint-redis`(RedisSaver)는 RedisJSON·RediSearch 모듈이 필요해 기본 Valkey에서 돌지 않는다. 꼭 Valkey에 두려면 `langgraph-checkpoint-aws`의 ValkeySaver를 검토한다.
   - 노트북 docker compose의 Redis 이미지도 `valkey/valkey`(8.1)로 맞춘다.
+- **그래프 DB는 Neo4j Community 5(작업 지시 v10).** 원본은 중앙에 있고, 고객사에는 읽기 전용 사본 파드 3개(`venfit-app`, 영역마다 1개)만 둔다. 배포 설정은 venfit-deploy `apps/neo4j/`.
+  - 주소는 `bolt://neo4j.venfit-app:7687`(`neo4j://`가 아니라 `bolt://`), 계정은 비밀 값 `venfit-customer-a/neo4j-auth`의 `username`·`password`. 비밀번호는 Terraform `random_password`가 만들어 **state에도 남는다**(Grafana·Valkey와 같다).
+  - 그래프를 조회하는 백엔드 파드에는 라벨 `venfit.io/graph-query: "true"`를 단다. 이 라벨이 없으면 네트워크 정책이 7687을 막는다. AWS 권한은 필요 없다(역할 없음).
+  - 그래프 파일은 mirror 버킷 `graph/`에 둔다. `graph-sync`(역할 `graph-sync`)만 쓰고, Neo4j 초기화 컨테이너(역할 `graph-loader`)는 읽기만 한다.
+  - Parquet 묶음은 mirror 버킷의 **`staging/` 아래**에 둔다. 14일 뒤 삭제 규칙이 이 경로에만 걸려 있다(`graph/`는 지우지 않는다).
 - **LLM 공급자는 설정 하나로 바꾼다**(예: `LLM_PROVIDER=anthropic|bedrock`).
   - 노트북 E2E: 팀의 Claude API 키(Anthropic API). 키는 노트북 `.env`에만 두고 커밋하지 않는다. Terraform·Secrets Manager·EKS에는 넣지 않는다.
   - AWS(EKS): Bedrock만 쓴다. 모델은 `terraform output bedrock_app_profile_arns`의 ARN으로 부른다. API 키를 쓰지 않는다.

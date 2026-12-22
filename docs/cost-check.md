@@ -30,6 +30,7 @@
 | demo-onprem | 시연 EC2 t3.medium(v9) | 9.33시간 × 9일 ≈ 84시간 | `demo_onprem.tf`, `schedule.tf` | |
 | demo-onprem | 시연 EC2 EBS gp3 40GB | 264시간 (중지 중에도 과금) | `demo_onprem.tf` | |
 | demo-onprem | 공인 IPv4 (시연 EIP) | 1 × 264시간 (중지 중에도 과금) | `demo_onprem.tf` | |
+| storage | 비밀 값 `neo4j-auth` 1개, S3 `mirror/graph/`(기준 덤프·변경분) | 0.40 USD/월 × 11/31 ≈ 0.15 USD + 몇 GB 이하 | `platform.tf`, `s3.tf` | Neo4j 파드는 노드 안에서 돌아 따로 요금이 없다 |
 | storage | S3(documents, mirror, audit, es-snapshots), Secrets Manager 비밀 값 수 | 사용량 | `s3.tf`, `platform.tf` | |
 | ci | ECR(앱 이미지 6개 저장소), S3 sbom, Jenkins gp3-ci 10Gi | 사용량, 볼륨은 264시간 | `platform.tf`, `s3.tf`, `eks_addons.tf` | |
 | messaging | SQS | 요청 수 | `messaging.tf` | |
@@ -42,6 +43,27 @@
 
 - 노드마다(DaemonSet): VPC CNI, kube-proxy, EBS CSI 노드, Fluent Bit, Falco, EKS Pod Identity 에이전트
 - 클러스터에 하나씩: CoreDNS 2개, ALB 컨트롤러 2개, External Secrets, Argo CD(6개 남짓), Argo Rollouts, ECK 오퍼레이터, Elasticsearch 3개(2Gi씩), Kibana(1Gi), Jenkins 컨트롤러, Grafana, Trivy Operator, (빌드 중) Jenkins 에이전트 1개
+
+### 메모리 요청 합계 (작업 지시 v10: Neo4j 3개를 더한 뒤)
+
+노드 한 대가 파드에 내줄 수 있는 메모리는 7,078 MiB, CPU는 1,930m이다(12/21 실측 `allocatable`, t3.large. t3a.large도 같은 8 GiB). 요청값은 설치하는 차트를 렌더해 모았다(12/22).
+
+| 파드 | 요청(MiB) | 개수 | 합계(MiB) | 영역 하나(MiB) |
+|---|---|---|---|---|
+| DaemonSet: Falco 512 + EBS CSI 노드 120 | 632 | 6 | 3,792 | 1,264 |
+| Elasticsearch | 2,048 | 3 | 6,144 | 2,048 |
+| **Neo4j**(한도 3,072) | 2,048 | 3 | 6,144 | 2,048 |
+| Kibana | 1,024 | 1 | 1,024 | 영역 하나에만 |
+| Valkey | 512 | 1 | 512 | 영역 하나에만 |
+| EBS CSI 컨트롤러 240 × 2, CoreDNS 70 × 2, Jenkins 256, ECK 150, Argo Rollouts 128 | | | 1,154 | 나뉨 |
+| **합계** | | | **18,770** | **5,360** + 나뉘는 몫(다 몰려도 2,690) |
+| 담을 수 있는 양 | 7,078 | 6 | 42,468 | 14,156 |
+| 남는 양(업무 앱·빌드 파드) | | | **23,698** | 6,106 이상 |
+
+- 들어간다. 노드 한 대에 Elasticsearch와 Neo4j가 함께 떠도 632 + 2,048 + 2,048 = 4,728 MiB로 2,350 MiB가 남는다. Neo4j가 한도(3 GiB)까지 써도 1,326 MiB가 남는다.
+- 영역 하나가 멈추면 그 영역의 Elasticsearch·Neo4j는 다른 영역으로 옮기지 않고 기다린다(`DoNotSchedule`). 남은 2개가 계속 답한다.
+- **요청값이 0인 도구가 많다**: Argo CD, Grafana, Fluent Bit, Trivy Operator, External Secrets, ALB 컨트롤러. 실제로는 메모리를 쓰므로 위 여유가 그만큼 준다. 1/12 주에 `kubectl top nodes`로 잰다.
+- 업무 앱(웹·백엔드, 에이전트, ERP 어댑터 등)은 아직 배포 설정이 없어 넣지 않았다.
 
 영역 하나가 멈추면 남은 4대가 이 전부와 업무 파드를 받아야 한다. 모자라면 PriorityClass `venfit-platform` 파드가 먼저 밀려난다.
 

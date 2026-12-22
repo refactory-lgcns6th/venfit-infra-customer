@@ -109,6 +109,28 @@ resource "aws_secretsmanager_secret_version" "valkey" {
   secret_string = jsonencode({ password = random_password.valkey.result })
 }
 
+# Neo4j(그래프 DB, 작업 지시 v10) 계정. venfit-deploy의 Neo4j 파드 3개와 백엔드(graph_query)가 ExternalSecret neo4j-auth로 읽는다.
+# 고객사 Neo4j는 읽기 전용 사본이라 이 계정으로도 쓰지 못한다. 값은 state에도 남는다(Grafana·Valkey와 같다). 출력하지 않는다.
+resource "random_password" "neo4j" {
+  length  = 32
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "neo4j_auth" {
+  tags                    = { Component = "storage" }
+  name                    = "${local.name}/neo4j-auth"
+  recovery_window_in_days = var.secret_recovery_window_days
+  description             = "Neo4j 읽기 전용 사본 계정(JSON: username, password)"
+}
+
+resource "aws_secretsmanager_secret_version" "neo4j_auth" {
+  secret_id = aws_secretsmanager_secret.neo4j_auth.id
+  secret_string = jsonencode({
+    username = "neo4j"
+    password = random_password.neo4j.result
+  })
+}
+
 # ---------- 로그 ----------
 # 앱 로그는 CloudWatch가 아니라 클러스터 안 Elasticsearch(ECK, 30일)에 둔다(아키텍처 v2.6, Loki 대신).
 # 스냅샷은 S3 es-snapshots 버킷(30일). ES 자체(Elasticsearch·Kibana CR)는 venfit-deploy가 배포한다.
@@ -141,7 +163,7 @@ resource "aws_budgets_budget" "monthly" {
 
 # ---------- 파드 우선순위 (install_k8s_addons 일 때) ----------
 # 영역 하나가 멈춰 노드가 모자라면 업무 파드를 먼저 살린다. 앱 매니페스트는 priorityClassName으로 고른다.
-#   venfit-business : 웹·백엔드, 에이전트, ERP 어댑터, 동기화(mirror), Valkey
+#   venfit-business : 웹·백엔드, 에이전트, ERP 어댑터, 동기화(mirror, graph-sync), Valkey, Neo4j
 #   venfit-platform : Jenkins, Argo CD, 관측(Fluent Bit·Loki·Grafana·Phoenix), 점검(Falco·Trivy Operator)
 locals {
   priority_classes = {
