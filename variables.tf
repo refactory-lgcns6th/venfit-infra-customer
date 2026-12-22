@@ -27,7 +27,7 @@ variable "vpc_cidr" {
 }
 
 variable "phase" {
-  description = "운영 주차(작업 지시 v9). 1 = 1주차(1/12~15 기능 시험): Aurora writer a·reader b, Neptune primary a, NAT a 1개, 노드 Spot 6대. 2 = 2주차(1/18~22 장애 시험·시연): + Aurora reader c, Neptune replica b·c, NAT 영역마다, 노드 온디맨드 6대. 1→2→1로 바꿔도 남는 인스턴스는 다시 만들어지지 않는다(phase.tf)"
+  description = "운영 주차(작업 지시 v9). 1 = 1주차(1/12~15 기능 시험): Aurora writer a·reader b, NAT a 1개, 노드 Spot 6대. 2 = 2주차(1/18~22 장애 시험·시연): + Aurora reader c, NAT 영역마다, 노드 온디맨드 6대. 1→2→1로 바꿔도 남는 인스턴스는 다시 만들어지지 않는다(phase.tf)"
   type        = number
   default     = 2
   validation {
@@ -291,35 +291,6 @@ variable "db_engine_version" {
   default     = "16.16"
 }
 
-# ---------- Neptune (neptune.tf) ----------
-variable "neptune_engine_version" {
-  description = "Neptune 엔진 버전. 2026-12-21 최신 1.5.0.1(engine-releases.html), 서울에서 db.t4g.medium 가능(describe-orderable-db-instance-options)"
-  type        = string
-  default     = "1.5.0.1"
-}
-
-variable "neptune_parameter_group_family" {
-  description = "클러스터 파라미터 그룹 계열. 엔진 1.5.x는 neptune1.5(describe-db-engine-versions)"
-  type        = string
-  default     = "neptune1.5"
-}
-
-variable "neptune_instance_class" {
-  description = "Neptune 인스턴스 크기. db.t4g.medium은 Neptune의 가장 작은 크기(서울 0.1424 USD/시간, 2026-12-21 Price List API)"
-  type        = string
-  default     = "db.t4g.medium"
-}
-
-variable "neptune_query_timeout_ms" {
-  description = "Neptune 쿼리 시간 제한(밀리초, neptune_query_timeout). 기본값은 120000. 사용자 대화 한 번 안에 답해야 하고, LLM이 만든 쿼리가 2 vCPU 인스턴스를 오래 잡지 않게 20초로 둔다. 일괄 적재는 이 제한을 받지 않는다"
-  type        = number
-  default     = 20000
-  validation {
-    condition     = var.neptune_query_timeout_ms >= 10 && var.neptune_query_timeout_ms <= 2147483647
-    error_message = "neptune_query_timeout_ms는 10 ~ 2147483647(parameters.html)."
-  }
-}
-
 variable "db_deletion_protection" {
   description = "Aurora 클러스터 삭제 보호. 지우기 전(사전 점검, 1/23)에 false로 apply 한다"
   type        = bool
@@ -352,7 +323,7 @@ variable "force_destroy_data" {
 
 # ---------- 비용 ----------
 variable "budget_limit_usd" {
-  description = "월 예산(USD). 환경마다 envs/<환경>.tfvars에서 정한다: 교육용 계정(edu) 270(사용 신청서 v20 254.65 USD, 1/12~1/22), 사전 점검(precheck) 20"
+  description = "월 예산(USD). 환경마다 envs/<환경>.tfvars에서 정한다: 교육용 계정(edu) 270(사용 신청서 v21 227.58 USD, 1/12~1/22), 사전 점검(precheck) 20"
   type        = number
   default     = 270
 }

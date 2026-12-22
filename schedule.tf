@@ -2,8 +2,7 @@
 #   노드     : 08:50 그룹마다 desired = node_spot_count / node_on_demand_count(합계 6) / 18:00 desired 0
 #              (ASG 예약 조정. EventBridge Scheduler·IAM 역할 없이 ASG가 직접 한다)
 #   Aurora   : 08:40 시작 / 18:00 중지, 클러스터 단위(writer·reader 모두) (EventBridge Scheduler)
-#   Neptune  : Aurora와 같다(primary·replica 모두). 중지된 동안에는 인스턴스를 더하거나 뺄 수 없다
-#              중지된 클러스터는 7일 뒤 자동으로 켜진다. 이 기간(평일만 끔)에는 해당 없음
+#              중지된 동안에는 인스턴스를 더하거나 뺄 수 없다. 중지된 클러스터는 7일 뒤 자동으로 켜진다. 이 기간(평일만 끔)에는 해당 없음
 #   시연 EC2 : 08:40 시작 / 18:00 중지 (EventBridge Scheduler, enable_demo_onprem 일 때)
 # EKS 컨트롤 플레인, NAT 3개, ALB, VPN은 1/12~1/22 동안 계속 켜 둔다(1/23 전체 삭제).
 # 이 기간에는 평일 공휴일이 없다.
@@ -146,13 +145,6 @@ data "aws_iam_policy_document" "work_hours_scheduler" {
     resources = [aws_rds_cluster.this.arn]
   }
 
-  # Neptune 관리 API도 rds: 작업 이름을 쓴다(클러스터 ARN arn:aws:rds:...:cluster:<이름>)
-  statement {
-    sid       = "StartStopNeptune"
-    actions   = ["rds:StartDBCluster", "rds:StopDBCluster"]
-    resources = [aws_neptune_cluster.this.arn]
-  }
-
   dynamic "statement" {
     for_each = var.enable_demo_onprem ? [1] : []
     content {
@@ -179,11 +171,6 @@ locals {
         start = "arn:aws:scheduler:::aws-sdk:rds:startDBCluster"
         stop  = "arn:aws:scheduler:::aws-sdk:rds:stopDBCluster"
         input = jsonencode({ DbClusterIdentifier = aws_rds_cluster.this.cluster_identifier })
-      }
-      neptune = {
-        start = "arn:aws:scheduler:::aws-sdk:neptune:startDBCluster"
-        stop  = "arn:aws:scheduler:::aws-sdk:neptune:stopDBCluster"
-        input = jsonencode({ DbClusterIdentifier = aws_neptune_cluster.this.cluster_identifier })
       }
     },
     {

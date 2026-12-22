@@ -3,7 +3,7 @@
 1/12 교육용 계정 본 배포 전에, 같은 코드를 **팀원 개인 계정**에서 만들어 확인하고 **같은 날 전부 지운다**.
 개인 계정은 관리자 권한이라, 여기서 실제로 쓴 권한을 뽑아 교육용 계정 권한 요청의 근거로 쓴다([required-permissions.md](required-permissions.md)).
 
-- 비용: 하루 약 8~11 USD(신청서와 별도. 1주차 구성 `phase = 1`: NAT 1개, Aurora 2개. Neptune db.t4g.medium 1대 몇 시간분 약 1 USD 포함). 예산 경보는 20 USD(50·80·100%).
+- 비용: 하루 약 8~11 USD(신청서와 별도. 1주차 구성 `phase = 1`: NAT 1개, Aurora 2개). 예산 경보는 20 USD(50·80·100%).
 - GuardDuty는 켜지 않는다(`enable_guardduty = false`).
 - 3개 영역·노드 6대·Aurora 3개(writer·reader·reader)·Elasticsearch 3노드는 본 배포와 같게 둔다. Aurora 인스턴스는 writer 다음에 reader를 만들어 apply가 v15 때보다 10~15분 길어질 수 있다.
 - 정기 스케줄은 끄고(`enable_work_hours_schedule = false`) 당일 시험한다: `work_hours_test`로 일회성 중지·시작을 걸거나(아래 "일회성 스케줄 시험"), verify 6번이 손으로 한다. 둘 중 하나만 한다.
@@ -93,7 +93,6 @@
 | 09:10 | `make precheck-bootstrap` | **사전 점검 추적·Access Analyzer 역할 먼저**, 그다음 state 버킷, `backend.precheck.hcl` | |
 | 09:15 | `make precheck-apply` | 1차(클러스터) → 2차(애드온) → 다시 plan(변경 0). 약 30분(실측 12/19: 1차 13분, 12/20: 1차 13분·2차 3분). 시각은 `precheck-results/precheck/apply-times.md`, plan은 `plan-1-cluster.json`·`plan-2-addons.json`(InfraFit 입력, 커밋·공유 금지) | 1 |
 | 09:50 | `make precheck-verify` | 노드·애드온, IRSA·Bedrock, VPN·ALB·ERP·네트워크 정책, Aurora writer·reader·영역, ES 3노드·Kibana, Valkey, ECR 푸시·Argo CD, CloudTrail·예산, 스케줄 수동. 30~45분(실측 12/19 약 45분, 12/20 약 30분) | 2~6 |
-| 10:25 | `make precheck-neptune` | Neptune 클러스터·primary available, `neptune-write`로 합성 CSV 1개 일괄 적재(LOAD_COMPLETED), `neptune-read`로 IAM 인증 `MATCH (n) RETURN count(n)` 성공·`CREATE` 거부. 15분 이내(적재 대기 최대 10분). 결과 `neptune.md` | 3·4 |
 | 10:40 | `make precheck-permissions` | bootstrap이 만든 사전 점검 추적·역할로 실제 쓴 권한 뽑기(입력 값 없음, 추적을 지우기 전에). 2~3분. 시작 시각을 바꾸려면 `START_TIME=<UTC ISO 8601>` | |
 | 10:50 | `make precheck-destroy` → `make precheck-leftovers` | ES·로드 밸런서·볼륨 먼저(Jenkins는 0대로 줄인 뒤), `terraform destroy`(약 40분, 12/19 destroy만 932초). leftovers가 사전 점검 추적·역할도 지운다. 남은 유료 자원 찾기 | 8 |
 | 11:35 | 계정 주인에게 leftovers 결과 알리기 | VPN 연결·가상 프라이빗 게이트웨이·고객 게이트웨이가 남지 않았다(계정 주인 요청) | |
@@ -172,7 +171,6 @@
 | 시연 EC2 → 내부 ALB | 결과의 DNS 칸이 비었으면 새 ALB 주소가 아직 조회되지 않은 것(verify가 10분까지 다시 부른다. 12/20에는 3분 넘게 걸렸다). 그다음 VPN 경로 전파, ALB 보안 그룹이 `onprem_cidr`을 받는지 |
 | CloudTrail | 15분쯤 늦게 보인다. 다시 돌린다 |
 | 스케줄 수동 실행 | ASG 활동 기록, RDS 이벤트(Aurora 클러스터 시작은 인스턴스 3개가 다 켜질 때까지 10분 남짓) |
-| Neptune 확인 | `precheck-results/precheck/neptune.log`. 적재 실패면 S3 게이트웨이 엔드포인트가 프라이빗 라우팅 테이블에 있는지, Neptune 보안 그룹의 나가는 443(S3 접두사 목록), 클러스터 `iam_roles`의 loader 역할. 읽기 실패면 8182 보안 그룹, `iam_database_authentication_enabled`, 서비스 계정 역할 주석. 쓰기가 거부되지 않으면 `neptune.tf` 읽기 정책 |
 | Aurora writer·reader 접속 | `kubectl -n venfit-app logs precheck-db-reach`, DB 보안 그룹(노드 보안 그룹에서 5432), `aws rds describe-db-clusters` 상태 |
 | Elasticsearch 3노드 | `kubectl -n observability describe elasticsearch precheck-es`, 파드 Pending이면 노드 메모리(2Gi × 3)·gp3 볼륨 영역, `kubectl -n elastic-system logs sts/eck-operator`. `ImagePullBackOff`(not found)면 그 버전 이미지가 레지스트리에 없다(12/19의 9.6.1). preflight 7번이 미리 본다 |
 | VPN 너머 시험(ERP, 시연 EC2 → ALB) | verify가 시연 EC2에서 모은 `precheck-results/<환경>/demo-onprem-diag.log`를 본다: `ipsec statusall`(터널 1 ESTABLISHED·INSTALLED), `ip xfrm policy`(10.40 ↔ 10.30), `docker ps`(ERP 컨테이너), 부팅 로그. VPN 터널은 1개 UP이 정상(터널 2 대기) |
