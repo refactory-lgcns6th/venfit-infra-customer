@@ -323,6 +323,7 @@ Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그�
   - 주소는 `bolt://neo4j.venfit-app:7687`(`neo4j://`가 아니라 `bolt://`), 계정은 비밀 값 `venfit-customer-a/neo4j-auth`의 `username`·`password`. 비밀번호는 Terraform `random_password`가 만들어 **state에도 남는다**(Grafana·Valkey와 같다).
   - 그래프를 조회하는 백엔드 파드에는 라벨 `venfit.io/graph-query: "true"`를 단다. 이 라벨이 없으면 네트워크 정책이 7687을 막는다. AWS 권한은 필요 없다(역할 없음).
   - 그래프 파일은 mirror 버킷 `graph/`에 둔다. `graph-sync`(역할 `graph-sync`)만 쓰고, Neo4j 초기화 컨테이너(역할 `graph-loader`)는 읽기만 한다.
+  - 그래프는 파드마다 gp3 볼륨(10Gi)에 남는다. 밤에 노드가 꺼져도 지워지지 않고, 켜질 때 새 변경분만 넣는다. **처음 설치할 때 그 시점의 중앙 그래프(기준 덤프)를 `graph/`에 한 번 올린다**(순서는 venfit-deploy `apps/neo4j/README.md`).
   - Parquet 묶음은 mirror 버킷의 **`staging/` 아래**에 둔다. 14일 뒤 삭제 규칙이 이 경로에만 걸려 있다(`graph/`는 지우지 않는다).
 - **LLM 공급자는 설정 하나로 바꾼다**(예: `LLM_PROVIDER=anthropic|bedrock`).
   - 노트북 E2E: 팀의 Claude API 키(Anthropic API). 키는 노트북 `.env`에만 두고 커밋하지 않는다. Terraform·Secrets Manager·EKS에는 넣지 않는다.

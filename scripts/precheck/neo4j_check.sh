@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Neo4j 확인(작업 지시 v10). verify(30) 다음, venfit-deploy root.yaml을 적용하기 전에 돌린다. 15분 안팎.
 #   Neptune 자원 0 / 파드 3개가 영역마다 1개 Ready / 조회 성공·쓰기 거부 / 라벨 없는 파드 차단
-#   합성 덤프 + 변경분 2개 적재 시간 / 변경분 1개를 더해 롤링 재시작하는 동안 10초마다 조회
+#   합성 덤프 + 변경분 2개 적재 시간 / 변경분 1개를 더해 롤링 재시작하는 동안 10초마다 조회(새 변경분만 넣는지도)
+#   3개를 모두 껐다 켜도 데이터가 남고 다시 넣지 않는지(밤에 노드가 꺼지는 것과 같음)
 #   중앙 쪽(중앙 Neo4j 켜기·끄기, 신호 202·400)은 venfit-infra-central의 30_verify.sh가 본다.
 # 사용: AWS_PROFILE=<프로필> [DEPLOY_REF=main | DEPLOY_DIR=<venfit-deploy 폴더>] \
 #       scripts/precheck/neo4j_check.sh [--env precheck|edu] [--dry-run] [--yes]
@@ -57,6 +58,8 @@ for p in sorted(pods, key=lambda p: p["metadata"]["name"]):
 PYEOF
 }
 
+init_logs() { local i; for i in 0 1 2; do kubectl -n "$NS" logs "neo4j-$i" -c graph-init; done; }
+
 upload() { # $1 버전: manifest를 만들어 올린다. 순서는 파일 → manifest.json → sha256
   if [ "$DRY_RUN" -eq 1 ]; then echo "[dry-run] 합성 묶음 v$1 → s3://${BUCKET}/graph/"; return; fi
   "$PY" "${B}/manifest.py" "$B" "$1" || return 1
@@ -100,6 +103,8 @@ run aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION" || stop "
 if [ "$DRY_RUN" -eq 0 ]; then
   have=$(kubectl -n "$NS" get statefulset neo4j --ignore-not-found -o name) || stop "클러스터를 조회하지 못했다"
   [ -z "$have" ] || stop "venfit-app에 neo4j가 이미 있다. 실제 배포이면 이 시험을 돌리지 않는다. 앞 시험이 남긴 것이면 지우고 다시 돌린다."
+  pvcs=$(kubectl -n "$NS" get pvc -l app.kubernetes.io/name=neo4j -o name) || stop "볼륨을 조회하지 못했다"
+  [ -z "$pvcs" ] || stop "venfit-app에 neo4j 볼륨(PVC)이 이미 있다. 실제 그래프이면 이 시험을 돌리지 않는다."
   objs=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix graph/ --max-keys 1 --query 'KeyCount' --output text) || stop "mirror 버킷을 조회하지 못했다"
   [ "$objs" = "0" ] || stop "s3://${BUCKET}/graph/ 에 파일이 이미 있다. 실제 묶음을 덮지 않으려고 멈춘다."
 fi
@@ -123,6 +128,8 @@ cleanup() { # 이 스크립트가 만든 것만 지운다
   run kubectl -n "$NS" delete pod precheck-graph-query precheck-graph-blocked --ignore-not-found --wait=false
   if [ "$DRY_RUN" -eq 1 ]; then echo "[dry-run] kubectl delete -f <venfit-deploy apps/neo4j>"
   else kubectl delete -f "${W}/neo4j.yaml" --ignore-not-found --wait=true --timeout=180s; fi
+  # 볼륨은 StatefulSet을 지워도 남는다. 시작할 때 없음을 확인했으므로 모두 이 시험이 만든 것이다
+  run kubectl -n "$NS" delete pvc data-neo4j-0 data-neo4j-1 data-neo4j-2 --ignore-not-found --wait=true --timeout=180s
   run kubectl -n "$NS" delete externalsecret/neo4j-auth serviceaccount/graph-loader --ignore-not-found
   local f
   for f in base-v1.dump delta-v2.cypher delta-v3.cypher delta-v4.cypher manifest.json manifest.json.sha256; do
@@ -204,8 +211,26 @@ if ! dry_skip "롤링 재시작 중 조회 유지"; then
   if [ "$rolled" -eq 0 ] && [ "$last" = "10" ]; then
     result "새 버전 반영" PASS "3개 모두 ${total}초, 파드마다 $(printf '%s\n' "$table" | awk -F'|' '{printf "%s초 ", $3}')노드 10"
   else result "새 버전 반영" FAIL "롤링 종료 코드 ${rolled}, 노드 ${last}"; fi
+  n=$(init_logs | grep -c "v3에서 이어서: 새 변경분 1개")
+  if [ "$n" = "3" ]; then result "새 변경분만 적용" PASS "3개 모두 v3에서 이어서 1개만"
+  else result "새 변경분만 적용" FAIL "이어서 넣은 파드 ${n}개: kubectl -n ${NS} logs neo4j-0 -c graph-init"; fi
 else
   echo "[dry-run] kubectl -n ${NS} patch statefulset neo4j (주석 venfit.io/graph-version) && rollout status"
+fi
+
+# ---------- 6. 모두 껐다 켜기 ----------
+log "6. 3개를 모두 껐다 켠다(밤에 노드가 꺼졌다 아침에 켜지는 것과 같음)"
+run kubectl -n "$NS" scale statefulset neo4j --replicas=0
+run kubectl -n "$NS" wait --for=delete pod -l app.kubernetes.io/name=neo4j --timeout=180s
+run kubectl -n "$NS" scale statefulset neo4j --replicas=3
+run kubectl -n "$NS" rollout status statefulset/neo4j --timeout="${READY_WAIT}s"
+if ! dry_skip "껐다 켜도 데이터 유지"; then
+  table=$(pods_table); last=$(cypher "MATCH (n) RETURN count(n)" | tail -1); n=$(init_logs | grep -c "바뀐 것 없음")
+  { echo "== 껐다 켠 뒤"; printf '%s\n' "$table"; init_logs; } >> "${RESULTS_DIR}/neo4j.log"
+  if [ "$last" = "10" ] && [ "$n" = "3" ]; then
+    result "껐다 켜도 데이터 유지" PASS "노드 10, 다시 넣지 않음, 준비 $(printf '%s\n' "$table" | awk -F'|' '{printf "%s초 ", $3}')"
+  else result "껐다 켜도 데이터 유지" FAIL "노드 ${last}, 다시 넣지 않은 파드 ${n}개: ${RESULTS_DIR}/neo4j.log"; fi
+else
   cleanup
 fi
 
