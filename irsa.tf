@@ -61,9 +61,11 @@ module "irsa_ebs_csi" {
 # External Secrets 컨트롤러에는 AWS 권한을 주지 않는다. 네임스페이스마다 SecretStore를 만들고
 # auth.jwt.serviceAccountRef 로 그 네임스페이스의 서비스 계정 secret-reader 역할을 쓴다(README).
 locals {
+  # app의 agent_db: DB 안에 에이전트 계정을 만들 때 쓴다
+  # agent: Valkey 비밀번호와 체크포인트 전용 DB 계정만. DB 관리자 비밀 값은 없다(에이전트 파드 역할은 여전히 Bedrock만)
   secret_reader_arns = {
-    app           = [aws_secretsmanager_secret.central.arn, aws_rds_cluster.this.master_user_secret[0].secret_arn, aws_secretsmanager_secret.db_endpoints.arn, aws_secretsmanager_secret.valkey.arn, aws_secretsmanager_secret.neo4j_auth.arn]
-    agent         = [aws_secretsmanager_secret.valkey.arn] # Valkey 비밀번호만(에이전트 파드 역할은 여전히 Bedrock만)
+    app           = [aws_secretsmanager_secret.central.arn, aws_rds_cluster.this.master_user_secret[0].secret_arn, aws_secretsmanager_secret.db_endpoints.arn, aws_secretsmanager_secret.valkey.arn, aws_secretsmanager_secret.neo4j_auth.arn, aws_secretsmanager_secret.agent_db.arn]
+    agent         = [aws_secretsmanager_secret.valkey.arn, aws_secretsmanager_secret.agent_db.arn]
     erp           = [aws_secretsmanager_secret.erp.arn]
     crawl         = [aws_secretsmanager_secret.web_search.arn]
     observability = [aws_secretsmanager_secret.slack.arn, aws_secretsmanager_secret.grafana_admin.arn]

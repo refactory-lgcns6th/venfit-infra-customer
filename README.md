@@ -73,7 +73,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 |---|---|---|---|
 | `venfit-app` | 웹·백엔드, 동기화 작업, 이벤트 처리기, 스케줄러 | `backend`·`event-handler`·`scheduler` → SQS, S3 documents, audit(쓰기만) / `mirror` → S3 mirror | `central`, DB 관리자 비밀 값, `db-endpoints`, `valkey` |
 | `venfit-erp` | ERP 어댑터 | 없음 | `erp` |
-| `venfit-agent` | 에이전트, Valkey | `agent` → Bedrock | `valkey`(Valkey 비밀번호만) |
+| `venfit-agent` | 에이전트, Valkey | `agent` → Bedrock | `valkey`(Valkey 비밀번호), `agent-db`(체크포인트 전용 DB 계정) |
 | `venfit-crawl` | 웹 탐색 | 없음 | `web-search` |
 | `observability` | Fluent Bit, Elasticsearch·Kibana(ECK), Grafana, Phoenix, Falco, Trivy Operator | `elasticsearch` → S3 es-snapshots / `grafana` → CloudWatch 지표 읽기 | `slack`, `grafana-admin` |
 | `cicd` | Jenkins | `jenkins-push` → 앱 ECR 푸시, S3 sbom(쓰기만) | — |
@@ -311,6 +311,16 @@ Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그�
 - **DB 주소 두 개(Aurora).** 비밀 값 `venfit-customer-a/db-endpoints`의 `host_writer`, `host_reader`(비밀번호는 RDS 관리 비밀 값).
   - 쓰기·트랜잭션은 writer 주소를 쓴다. 읽기 전용 조회(목록, 대시보드, 보고서)는 reader 주소를 쓴다. Spring은 `@Transactional(readOnly = true)`로 나눈다. 1단계(1/12)는 writer 주소만 써도 된다.
   - writer가 바뀔 때 몇 초 동안 연결이 끊긴다. 재연결·재시도를 넣고 JVM DNS 캐시 TTL을 짧게(예: 5초) 둔다.
+- **에이전트 체크포인트 DB 계정.** 비밀 값 `venfit-customer-a/agent-db`(JSON `username`, `password`, `host`, `port`, `dbname`, `schema`). 에이전트는 DB 관리자 계정을 쓰지 않는다.
+  - Terraform은 비밀 값만 만든다. DB 안의 계정과 스키마는 DB 관리자 계정으로 한 번 만든다(백엔드 마이그레이션에 넣을지 백엔드와 정한다). 비밀번호를 SQL 파일에 적어 커밋하지 않는다.
+    ```sql
+    CREATE ROLE venfit_agent LOGIN PASSWORD '<agent-db의 password>';
+    CREATE SCHEMA agent_checkpoint;
+    GRANT USAGE, CREATE ON SCHEMA agent_checkpoint TO venfit_agent;
+    ALTER ROLE venfit_agent SET search_path = agent_checkpoint;
+    ```
+  - `PostgresSaver`는 테이블을 `search_path`의 스키마에 만든다. 처음 한 번 `setup()`을 부른다. 연결을 직접 만들면 `autocommit=True`, `row_factory=dict_row`가 필요하다([문서](https://github.com/langchain-ai/langgraph/blob/main/libs/checkpoint-postgres/README.md)). 접속에는 `sslmode=require`를 쓴다.
+  - 네트워크 정책(에이전트 파드 → DB 서브넷 5432)과 ExternalSecret `agent-db`는 venfit-deploy에 있다.
 - **업체 검색 인덱스(2단계, 1/12~1/16, 검색 담당).** Elasticsearch(`observability`)에 `ngram`(2~3) 분석기와 `nori`, BM25 필드, `dense_vector`(1024차원) kNN을 둔다. 동기화 작업이 Aurora 변경분을 ES에도 넣는다. 늦으면 검색은 기존 방식으로 둔다.
 - 앱 배포 설정은 [venfit-deploy](https://github.com/refactory-lgcns6th/venfit-deploy)의 `apps/<앱>/`에 둔다. 이 레포의 이름(네임스페이스, IRSA 역할, 비밀 값, PriorityClass, gp3)을 그대로 쓴다.
 - **모든 파드에 requests/limits와 `priorityClassName`을 단다.** PriorityClass는 `install_k8s_addons = true`일 때 이 레포가 만든다.
@@ -375,7 +385,7 @@ PR마다 `terraform fmt`, `validate`, `tflint`와 보안 설정 검사(Trivy 0.7
   | `nat` | NAT 게이트웨이 3개와 그 EIP |
   | `alb` | ALB 컨트롤러가 만드는 ALB·대상 그룹(`defaultTags`) |
   | `vpn` | 가상 프라이빗 게이트웨이, 고객 게이트웨이, VPN 연결 |
-  | `rds` | Aurora 클러스터·인스턴스 3개, DB 보안 그룹, `db-endpoints` 비밀 값 |
+  | `rds` | Aurora 클러스터·인스턴스 3개, DB 보안 그룹, `db-endpoints`·`agent-db` 비밀 값 |
   | `demo-onprem` | 시연용 VPC, EIP, EC2와 그 디스크 |
   | `storage` | S3 앱 버킷(documents, mirror, audit, es-snapshots), Secrets Manager, gp3 볼륨 |
   | `ci` | ECR(앱 이미지), S3 `sbom`, Jenkins 볼륨(StorageClass `gp3-ci`) |

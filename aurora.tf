@@ -119,3 +119,30 @@ resource "aws_secretsmanager_secret_version" "db_endpoints" {
     dbname      = aws_rds_cluster.this.database_name
   })
 }
+
+# 에이전트의 LangGraph 체크포인트(PostgresSaver) 전용 계정. DB 관리자 계정은 에이전트에 주지 않는다.
+# 여기서는 비밀 값만 만든다. DB 안의 계정과 스키마는 README "앱 팀에 전달할 것"의 SQL로 만든다.
+# 값은 state에도 남는다(Valkey·Neo4j와 같다). 출력하지 않는다.
+resource "random_password" "agent_db" {
+  length  = 32
+  special = false # 접속 주소(postgresql://)에 그대로 넣을 수 있게
+}
+
+resource "aws_secretsmanager_secret" "agent_db" {
+  tags                    = { Component = "rds" }
+  name                    = "${local.name}/agent-db"
+  recovery_window_in_days = var.secret_recovery_window_days
+  description             = "에이전트 체크포인트 전용 DB 계정(JSON: username, password, host, port, dbname, schema)"
+}
+
+resource "aws_secretsmanager_secret_version" "agent_db" {
+  secret_id = aws_secretsmanager_secret.agent_db.id
+  secret_string = jsonencode({
+    username = "venfit_agent"
+    password = random_password.agent_db.result
+    host     = aws_rds_cluster.this.endpoint # writer. 체크포인트는 쓰기라 reader 주소는 쓰지 않는다
+    port     = tostring(aws_rds_cluster.this.port)
+    dbname   = aws_rds_cluster.this.database_name
+    schema   = "agent_checkpoint"
+  })
+}

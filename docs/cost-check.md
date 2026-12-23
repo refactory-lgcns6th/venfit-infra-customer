@@ -32,6 +32,7 @@
 | demo-onprem | 시연 EC2 EBS gp3 40GB | 264시간 (중지 중에도 과금) | `demo_onprem.tf` | |
 | demo-onprem | 공인 IPv4 (시연 EIP) | 1 × 264시간 (중지 중에도 과금) | `demo_onprem.tf` | |
 | storage | 비밀 값 `neo4j-auth` 1개, S3 `mirror/graph/`(기준 덤프·변경분) | 0.40 USD/월 × 11/31 ≈ 0.15 USD + 몇 GB 이하 | `platform.tf`, `s3.tf` | Neo4j 파드는 노드 안에서 돌아 따로 요금이 없다(볼륨은 위 줄) |
+| rds | 비밀 값 `agent-db` 1개 | 0.40 USD/월 × 11/31 ≈ 0.15 USD | `aurora.tf` | 에이전트 체크포인트 전용 DB 계정 |
 | storage | S3(documents, mirror, audit, es-snapshots), Secrets Manager 비밀 값 수 | 사용량 | `s3.tf`, `platform.tf` | |
 | ci | ECR(앱 이미지 6개 저장소), S3 sbom, Jenkins gp3-ci 10Gi | 사용량, 볼륨은 264시간 | `platform.tf`, `s3.tf`, `eks_addons.tf` | |
 | messaging | SQS | 요청 수 | `messaging.tf` | |
