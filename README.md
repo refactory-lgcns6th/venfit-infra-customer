@@ -344,6 +344,10 @@ Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그�
 ## GitHub 설정 (현재)
 
 - Environment `customer`: main 브랜치에서만 배포 가능. apply 역할은 이 Environment에서만 쓸 수 있다(OIDC 조건).
+- **OIDC `sub` 형식**: 2026-07-15 이후에 만든 레포는 `repo:소유자@ID/레포@ID:...`를 쓴다([GitHub 문서](https://docs.github.com/en/actions/reference/security/oidc)). bootstrap의 `github_subject_prefix`가 이 값의 앞부분이고, 실제 값과 다르면 GitHub Actions의 plan·apply가 AWS에서 거부된다. 레포를 새로 만들거나 옮기면 아래 명령으로 확인한 값으로 바꾼다.
+  ```
+  gh api repos/refactory-lgcns6th/venfit-infra-customer/actions/oidc/customization/sub --jq .sub_claim_prefix
+  ```
 - apply는 main 병합 후 Actions → terraform → **Run workflow**를 직접 눌렀을 때만 돈다.
 - **main에는 자동 검사 `check (.)`, `check (bootstrap)`, `security`(보안 설정 검사)가 필수로 걸려 있다**(2026-12-16). 통과하지 않은 PR은 병합할 수 없다. 공개 레포라 무료 요금제에서도 걸 수 있다. 리뷰 승인 필수와 Environment 승인자 지정은 아직 걸지 않았다.
 - 배포 레포 venfit-deploy와 venfit-infra-central도 main에 자동 검사가 필수로 걸려 있다.
