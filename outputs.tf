@@ -83,7 +83,7 @@ output "demo_onprem_instance_id" {
 }
 
 output "demo_onprem_private_ip" {
-  description = "시연 EC2 사설 IP. BE ERP 어댑터 주소(http://<IP>:8101/api, :8201/erp)와 Keycloak 주소(:8080)에 쓴다"
+  description = "시연 EC2 사설 IP. BE ERP 어댑터 주소(http://<IP>:8101/api, :8201/erp)와 Keycloak 주소(https, :8443)에 쓴다"
   value       = one(aws_instance.demo_onprem[*].private_ip)
 }
 
@@ -92,7 +92,7 @@ output "demo_onprem_endpoints" {
   value = var.enable_demo_onprem ? {
     dodam_erp = "http://${aws_instance.demo_onprem[0].private_ip}:${var.demo_erp_ports["dodam"]}"
     vdf_erp   = "http://${aws_instance.demo_onprem[0].private_ip}:${var.demo_erp_ports["vdf"]}"
-    keycloak  = "http://${aws_instance.demo_onprem[0].private_ip}:${var.keycloak_port}"
+    keycloak  = "https://${aws_instance.demo_onprem[0].private_ip}:${var.keycloak_port}"
     mail_smtp = "${aws_instance.demo_onprem[0].private_ip}:${local.demo_mail_ports.smtp}"
     mail_api  = "http://${aws_instance.demo_onprem[0].private_ip}:${local.demo_mail_ports.api}"
   } : null
@@ -101,6 +101,11 @@ output "demo_onprem_endpoints" {
 output "demo_onprem_secret_name" {
   description = "시연 Keycloak 관리자 비밀번호·ERP API 키가 든 비밀 값 이름 (값은 출력하지 않는다)"
   value       = one(aws_secretsmanager_secret.demo_onprem[*].name)
+}
+
+output "demo_keycloak_ca_cert" {
+  description = "시연 Keycloak의 자체 서명 인증서(공개 값). 백엔드가 이 인증서를 믿도록 넣는다"
+  value       = one(tls_self_signed_cert.demo_keycloak[*].cert_pem)
 }
 
 output "onprem_cidr" {

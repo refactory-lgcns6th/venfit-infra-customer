@@ -6,12 +6,16 @@
 #   - 메일 서버(Mailpit): 회사 메일. 견적 메일은 ERP 어댑터가 VPN 너머 이 서버로 보낸다
 #
 #   EKS(ERP 어댑터) -> 가상 프라이빗 게이트웨이 -> Site-to-Site VPN -> 시연 EC2(ERP API, Keycloak, 메일)
+#   EKS(백엔드) -> 같은 VPN -> 시연 EC2의 Keycloak(HTTPS 8443, 로그인·토큰 교환)
 #   팀원 노트북 -> SSM 포트 포워딩 -> 시연 EC2 -> VPN -> 내부 ALB / Keycloak
 #
 # 고객사 VPC와는 VPN으로만 연결한다. VPC 피어링은 쓰지 않는다. SSH는 열지 않는다(SSM으로 접속).
 # EC2에서 strongSwan을 내리면 ERP 호출이 바로 막힌다("고객사가 VPN을 끊으면 차단" 장면).
 
 locals {
+  # venfit-deploy 네트워크 정책이 이 주소 하나만 허용한다. EC2를 새로 만들어도 바뀌지 않게 고정한다
+  demo_onprem_ip = cidrhost(cidrsubnet(var.onprem_cidr, 8, 0), 10)
+
   demo_mail_ports = { smtp = 1025, api = 8025 } # Mailpit 기본 포트(SMTP, 웹 화면·API)
 
   # 이미지가 정해진 회사와, venfit-mock-erp에서 빌드할 회사
@@ -82,18 +86,45 @@ resource "random_password" "demo_onprem" {
   special  = false
 }
 
+# 시연 Keycloak HTTPS 인증서(자체 서명). 실제 고객사는 회사 IdP의 인증서를 쓴다.
+# 개인 키는 위 값들처럼 비밀 값과 state에만 있다. localhost는 SSM 포트 포워딩용이다.
+resource "tls_private_key" "demo_keycloak" {
+  count       = var.enable_demo_onprem ? 1 : 0
+  algorithm   = "ECDSA"
+  ecdsa_curve = "P256"
+}
+
+resource "tls_self_signed_cert" "demo_keycloak" {
+  count                 = var.enable_demo_onprem ? 1 : 0
+  private_key_pem       = tls_private_key.demo_keycloak[0].private_key_pem
+  validity_period_hours = 24 * 90
+  allowed_uses          = ["digital_signature", "server_auth"]
+  ip_addresses          = [local.demo_onprem_ip, "127.0.0.1"]
+  dns_names             = ["localhost"]
+
+  subject {
+    common_name = "venfit-demo-keycloak"
+  }
+}
+
 resource "aws_secretsmanager_secret" "demo_onprem" {
   count                   = var.enable_demo_onprem ? 1 : 0
   tags                    = { Component = "demo-onprem" }
   name                    = "${local.name}/demo-onprem"
   recovery_window_in_days = var.secret_recovery_window_days
-  description             = "Demo on-prem: Keycloak admin password, demo ERP API keys"
+  description             = "Demo on-prem: Keycloak admin password and TLS key, demo ERP API keys"
 }
 
 resource "aws_secretsmanager_secret_version" "demo_onprem" {
-  count         = var.enable_demo_onprem ? 1 : 0
-  secret_id     = aws_secretsmanager_secret.demo_onprem[0].id
-  secret_string = jsonencode({ for k, v in random_password.demo_onprem : k => v.result })
+  count     = var.enable_demo_onprem ? 1 : 0
+  secret_id = aws_secretsmanager_secret.demo_onprem[0].id
+  secret_string = jsonencode(merge(
+    { for k, v in random_password.demo_onprem : k => v.result },
+    {
+      keycloak_tls_cert = tls_self_signed_cert.demo_keycloak[0].cert_pem
+      keycloak_tls_key  = tls_private_key.demo_keycloak[0].private_key_pem
+    },
+  ))
 }
 
 # ---------- 보안 그룹 ----------
@@ -202,6 +233,7 @@ resource "aws_instance" "demo_onprem" {
   ami                    = data.aws_ssm_parameter.ubuntu_2404[0].value
   instance_type          = var.demo_instance_type
   subnet_id              = aws_subnet.demo_onprem[0].id
+  private_ip             = local.demo_onprem_ip
   vpc_security_group_ids = [aws_security_group.demo_onprem[0].id]
   iam_instance_profile   = aws_iam_instance_profile.demo_onprem[0].name
 
