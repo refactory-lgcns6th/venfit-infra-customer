@@ -133,9 +133,9 @@ variable "mail_server_image" {
 }
 
 variable "keycloak_port" {
-  description = "시연 Keycloak HTTP 포트"
+  description = "시연 Keycloak HTTPS 포트. venfit-deploy 네트워크 정책(backend-to-keycloak)과 같은 값"
   type        = number
-  default     = 8080
+  default     = 8443
 }
 
 # ---------- EKS ----------

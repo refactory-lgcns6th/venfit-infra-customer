@@ -128,13 +128,25 @@ KC_BOOTSTRAP_ADMIN_USERNAME=admin
 KC_BOOTSTRAP_ADMIN_PASSWORD=$(echo "$DEMO" | jq -r .keycloak_admin_password)
 EOF
 
+# HTTPS 인증서와 키. 컨테이너 사용자(UID 1000)만 읽는다
+echo "$DEMO" | jq -r .keycloak_tls_cert > /opt/venfit-demo/services/keycloak.crt
+echo "$DEMO" | jq -r .keycloak_tls_key > /opt/venfit-demo/services/keycloak.key
+chown 1000 /opt/venfit-demo/services/keycloak.crt /opt/venfit-demo/services/keycloak.key
+
 cat > /opt/venfit-demo/services/compose.yaml <<'EOF'
 services:
   keycloak:
     image: ${keycloak_image}
     restart: unless-stopped
-    command: ["start-dev", "--http-port=${keycloak_port}"]
+    command:
+      - start-dev
+      - --https-port=${keycloak_port}
+      - --https-certificate-file=/etc/keycloak-tls/tls.crt
+      - --https-certificate-key-file=/etc/keycloak-tls/tls.key
     env_file: keycloak.env
+    volumes:
+      - ./keycloak.crt:/etc/keycloak-tls/tls.crt:ro
+      - ./keycloak.key:/etc/keycloak-tls/tls.key:ro
     ports:
       - "${keycloak_port}:${keycloak_port}"
   mail:

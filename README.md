@@ -195,12 +195,13 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 - 메일 서버: 회사 메일 (`mail_server_image`, 기본 Mailpit v1.35.1). SMTP 1025, 조회 API·웹 화면 8025. 견적 메일은 ERP 어댑터가 VPN 너머 이 서버로 보낸다(SES 없음).
 
 ```
-EKS(ERP 어댑터) → 가상 프라이빗 게이트웨이 → Site-to-Site VPN → 시연 EC2 (도담 ERP 8201, VDF ERP 8101, Keycloak 8080, 메일 1025·8025)
+EKS(ERP 어댑터) → 가상 프라이빗 게이트웨이 → Site-to-Site VPN → 시연 EC2 (도담 ERP 8201, VDF ERP 8101, 메일 1025·8025)
+EKS(백엔드) → 같은 VPN → 시연 EC2의 Keycloak 8443 (HTTPS, 로그인·토큰 교환)
 팀원 노트북 → SSM 포트 포워딩 → 시연 EC2 → VPN → 내부 ALB · Keycloak
 ```
 
 - 첫 부팅 때 Secrets Manager에서 터널 정보(`venfit-customer-a/vpn`)와 시연용 값(`venfit-customer-a/demo-onprem`)을 읽어 설정한다. ERP를 빌드하면 10분쯤 걸린다. 설치 로그: `/var/log/venfit-demo-onprem.log`
-- `venfit-demo-onprem` 비밀 값: Keycloak 관리자 비밀번호(`keycloak_admin_password`), ERP API 키(`vdf_api_key`, `dodam_api_token`). Terraform이 만들고 출력하지 않는다(state에는 남는다). 이미지 방식 ERP에도 같은 이름의 환경 변수(`VDF_API_KEY`, `DODAM_API_TOKEN`)로 넘긴다.
+- `venfit-demo-onprem` 비밀 값: Keycloak 관리자 비밀번호(`keycloak_admin_password`)와 HTTPS 인증서·키(`keycloak_tls_cert`, `keycloak_tls_key`), ERP API 키(`vdf_api_key`, `dodam_api_token`). Terraform이 만들고 출력하지 않는다(state에는 남는다). 이미지 방식 ERP에도 같은 이름의 환경 변수(`VDF_API_KEY`, `DODAM_API_TOKEN`)로 넘긴다.
 - 밤에 꺼졌다 켜지면 `venfit-demo.service`가 모두 다시 올린다. 메일 서버는 영구 저장을 두지 않아 껐다 켜면 받은 메일이 비워진다.
 - 보안 그룹: 터널 주소 2개의 IPsec(UDP 500·4500, ESP), 벤핏 VPC 대역(`vpc_cidr`)에서 오는 도담·VDF ERP API, Keycloak, 메일(SMTP·API)만 받는다. SSH 없음. 직원용 ERP 화면(8200·8100)은 열지 않고 SSM 포트 포워딩으로 본다.
 - 인스턴스 역할: `AmazonSSMManagedInstanceCore`(SSM 포트 포워딩), 비밀 값 `vpn`·`demo-onprem` 읽기만.
@@ -213,7 +214,7 @@ EKS(ERP 어댑터) → 가상 프라이빗 게이트웨이 → Site-to-Site VPN 
 
 - ERP 연동 설정(비밀 값 `venfit-customer-a/erp`): 도담 `http://<IP>:8201/erp` 또는 VDF `http://<IP>:8101/api` 중 시험할 쪽. API 키는 `venfit-customer-a/demo-onprem`의 `dodam_api_token`·`vdf_api_key`를 옮겨 적는다.
 - 메일(SMTP): `<IP>:1025`. 받은 메일은 `http://<IP>:8025`(조회 API·웹 화면)에서 본다.
-- Keycloak: `http://<IP>:8080`
+- Keycloak: `https://<IP>:8443`. 자체 서명 인증서라 백엔드가 `terraform output -raw demo_keycloak_ca_cert`의 인증서를 믿도록 넣어야 한다. `<IP>`는 `10.40.0.10`으로 고정이고 venfit-deploy 네트워크 정책도 이 주소만 허용한다
 
 #### 팀원 접속: SSM 포트 포워딩
 
@@ -225,8 +226,8 @@ $ID = terraform output -raw demo_onprem_instance_id
 # 벤핏 화면: 내부 ALB (ALB 이름은 앱 Ingress가 만든 뒤 EC2 콘솔 → 로드 밸런서에서 확인)
 aws ssm start-session --target $ID --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=<내부 ALB DNS 이름>,portNumber=80,localPortNumber=8000"
 
-# Keycloak 관리 화면 (시연 EC2 자신의 8080)
-aws ssm start-session --target $ID --document-name AWS-StartPortForwardingSession --parameters "portNumber=8080,localPortNumber=8080"
+# Keycloak 관리 화면 (시연 EC2 자신의 8443, https://localhost:8443. 자체 서명이라 브라우저 경고가 나온다)
+aws ssm start-session --target $ID --document-name AWS-StartPortForwardingSession --parameters "portNumber=8443,localPortNumber=8443"
 
 # 시연 ERP 직원용 화면: 도담 8200, VDF 8100
 aws ssm start-session --target $ID --document-name AWS-StartPortForwardingSession --parameters "portNumber=8200,localPortNumber=8200"
