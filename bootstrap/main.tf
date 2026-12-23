@@ -227,11 +227,11 @@ output "state_bucket" {
 }
 
 output "plan_role_arn" {
-  description = "GitHub 변수 AWS_PLAN_ROLE_ARN 에 넣는다"
+  description = "GitHub Secret AWS_PLAN_ROLE_ARN 에 넣는다"
   value       = try(aws_iam_role.plan[0].arn, "")
 }
 
 output "apply_role_arn" {
-  description = "GitHub Environment 변수 AWS_APPLY_ROLE_ARN 에 넣는다"
+  description = "GitHub Environment Secret AWS_APPLY_ROLE_ARN 에 넣는다"
   value       = try(aws_iam_role.apply[0].arn, "")
 }

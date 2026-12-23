@@ -57,7 +57,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 ```
 
 - 모든 스크립트는 시작할 때 프로필과 계정 ID를 보여 주고 "이 계정이 맞습니까?"를 묻는다. `DRY_RUN=1`을 붙이면 실행할 명령만 출력한다(AWS 접속 없음).
-- 교육용 계정에서 GitHub Actions로 plan·apply 하려면 bootstrap이 만든 역할을 GitHub 레포 변수에 넣는다: `AWS_REGION`, `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `BUDGET_EMAILS`, Environment `customer`의 `AWS_APPLY_ROLE_ARN`. IAM 역할을 만들 수 없는 계정이면 bootstrap은 `-var create_github_roles=false`, 본체는 `enable_work_hours_schedule = false`(아래 "운영 시간").
+- 교육용 계정에서 GitHub Actions로 plan·apply 하려면 GitHub에 값을 넣는다. 이 레포는 공개라 로그를 누구나 볼 수 있다. 메일과 계정 번호가 들어 있는 값은 Variable이 아니라 Secret에 넣는다. 레포 Secret `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `BUDGET_EMAILS`, Environment `customer`의 Secret `AWS_APPLY_ROLE_ARN`, 레포 변수 `AWS_REGION`, `AWS_CONNECTED=true`(plan·apply를 켜는 값. Secret을 모두 넣은 뒤 마지막에 넣는다). IAM 역할을 만들 수 없는 계정이면 bootstrap은 `-var create_github_roles=false`, 본체는 `enable_work_hours_schedule = false`(아래 "운영 시간").
 - apply 뒤에 사람이 할 일:
   - Billing 콘솔에서 비용 할당 태그 `Component`를 활성화한다(아래 "비용").
   - 비밀 값 넣기(콘솔이나 CLI): `venfit-customer-a/erp`(시연이면 아래 "벤핏(BE) 연결 값"), `central`, `web-search`, `slack`
@@ -354,7 +354,7 @@ Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그�
 
 ## 계정 연결 전에도 되는 것
 
-PR마다 `terraform fmt`, `validate`, `tflint`와 보안 설정 검사(Trivy 0.77.0, `security` 작업, HIGH·CRITICAL)가 돈다(AWS 접속 없음). 받아 들이기로 한 보안 항목은 `.trivyignore`에 이유와 함께 적는다. plan·apply 작업은 변수가 비어 있으면 건너뛴다.
+PR마다 `terraform fmt`, `validate`, `tflint`와 보안 설정 검사(Trivy 0.77.0, `security` 작업, HIGH·CRITICAL)가 돈다(AWS 접속 없음). 받아 들이기로 한 보안 항목은 `.trivyignore`에 이유와 함께 적는다. plan·apply 작업은 레포 변수 `AWS_CONNECTED`가 `true`가 아니면 건너뛴다.
 
 ## 비용
 

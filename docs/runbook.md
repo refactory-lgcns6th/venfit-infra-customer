@@ -42,7 +42,7 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 
 - ☐ `cp envs/edu.tfvars.example envs/edu.tfvars`, TODO 칸 채우기.
 - ☐ `AWS_PROFILE=bootcamp make precheck-bootstrap ENV=edu` (GitHub 역할도 만든다. 권한이 없으면 README 2번의 `create_github_roles=false`).
-- ☐ (사람) GitHub 레포 변수: `AWS_REGION`, `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `BUDGET_EMAILS`, Environment `customer`의 `AWS_APPLY_ROLE_ARN`.
+- ☐ (사람) GitHub 레포 Secret: `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `BUDGET_EMAILS`, Environment `customer`의 Secret `AWS_APPLY_ROLE_ARN`. 그다음 레포 변수: `AWS_REGION`, `AWS_CONNECTED=true`.
 - ☐ `AWS_PROFILE=bootcamp make precheck-apply ENV=edu` (또는 main에서 Actions → terraform → Run workflow).
 - ☐ `terraform output ha_status`: NAT 3개, Aurora 인스턴스 영역 a·b·c, 노드 SPOT 6대, 노드 서브넷 3개.
 - ☐ (사람) Billing 콘솔 → 비용 할당 태그에서 `Component` 활성화(첫 apply 직후).
