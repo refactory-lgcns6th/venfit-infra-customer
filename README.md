@@ -16,6 +16,7 @@
 | `alerts.tf` | GuardDuty 탐지(심각도 7 이상)·Backup 실패 → EventBridge API 대상 → Slack 수신 웹훅 | `aws_alert_slack_webhook_url`(tfvars에만, 비우면 안 만듦) |
 | `vpn.tf` | 고객 게이트웨이, Site-to-Site VPN(정적 경로), 터널 정보 비밀 값 | `enable_vpn`(기본 true) |
 | `demo_onprem.tf` | 시연용 온프레미스: VPC, EIP, EC2 t3.medium(strongSwan + ERP 2종 + Keycloak + 메일 서버), 시연용 비밀 값. 팀원은 SSM 포트 포워딩으로 접속 | `enable_demo_onprem`(기본 true) |
+| `web_tls.tf` | 벤핏 화면(내부 ALB) HTTPS 443용 시연 인증서(자체 서명, ACM) | ALB는 웹 앱 Ingress가 만든다 |
 | `eks.tf` | EKS 1.35(VPC CNI 네트워크 정책 켬) + 관리형 노드 그룹(AL2023, 6대, 영역마다 2대. 1주차 Spot t3.large·t3a.large, 2주차 온디맨드 t3a.large) | 주차는 `phase`(`phase.tf`): 1 = 1주차, 2 = 2주차 |
 | `phase.tf` | 주차 변수 하나로 Aurora reader(b / b·c), NAT(a 1개 / 영역마다), 노드 대수(Spot 6 / 온디맨드 6)를 함께 바꾼다 | 1→2→1로 바꿔도 남는 인스턴스는 다시 만들어지지 않는다 |
 | `eks_addons.tf` | ALB 컨트롤러, External Secrets, EBS CSI + gp3 StorageClass, Argo CD(`argocd`), Jenkins(`cicd`) | `install_k8s_addons = true`일 때 |
@@ -216,6 +217,20 @@ EKS(백엔드) → 같은 VPN → 시연 EC2의 Keycloak 8443 (HTTPS, 로그인�
 - 메일(SMTP): `<IP>:1025`. 받은 메일은 `http://<IP>:8025`(조회 API·웹 화면)에서 본다.
 - Keycloak: `https://<IP>:8443`. 자체 서명 인증서라 백엔드가 `terraform output -raw demo_keycloak_ca_cert`의 인증서를 믿도록 넣어야 한다. `<IP>`는 `10.40.0.10`으로 고정이고 venfit-deploy 네트워크 정책도 이 주소만 허용한다
 
+#### 벤핏 화면 HTTPS
+
+웹 앱 Ingress(venfit-deploy)에 아래 주석을 넣으면 내부 ALB가 443으로만 열리고, 온프레미스 대역에서 온 요청만 받는다. ARN은 `terraform output -raw web_certificate_arn`이다.
+
+```yaml
+alb.ingress.kubernetes.io/scheme: internal
+alb.ingress.kubernetes.io/target-type: ip
+alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+alb.ingress.kubernetes.io/certificate-arn: <web_certificate_arn>
+alb.ingress.kubernetes.io/inbound-cidrs: 10.40.0.0/16 # onprem_cidr
+```
+
+사전 점검용 테스트 앱(`precheck/`)은 그대로 HTTP 80을 쓴다.
+
 #### 팀원 접속: SSM 포트 포워딩
 
 준비: AWS CLI와 [Session Manager 플러그인](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)을 설치하고, IAM 사용자에게 `ssm:StartSession` 권한이 있어야 한다. 시연 EC2가 켜진 근무시간에만 된다.
@@ -223,8 +238,8 @@ EKS(백엔드) → 같은 VPN → 시연 EC2의 Keycloak 8443 (HTTPS, 로그인�
 ```
 $ID = terraform output -raw demo_onprem_instance_id
 
-# 벤핏 화면: 내부 ALB (ALB 이름은 앱 Ingress가 만든 뒤 EC2 콘솔 → 로드 밸런서에서 확인)
-aws ssm start-session --target $ID --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=<내부 ALB DNS 이름>,portNumber=80,localPortNumber=8000"
+# 벤핏 화면: 내부 ALB (ALB 이름은 앱 Ingress가 만든 뒤 EC2 콘솔 → 로드 밸런서에서 확인). https://localhost:8000, 자체 서명이라 브라우저 경고가 나온다
+aws ssm start-session --target $ID --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=<내부 ALB DNS 이름>,portNumber=443,localPortNumber=8000"
 
 # Keycloak 관리 화면 (시연 EC2 자신의 8443, https://localhost:8443. 자체 서명이라 브라우저 경고가 나온다)
 aws ssm start-session --target $ID --document-name AWS-StartPortForwardingSession --parameters "portNumber=8443,localPortNumber=8443"

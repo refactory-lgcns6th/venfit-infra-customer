@@ -108,6 +108,11 @@ output "demo_keycloak_ca_cert" {
   value       = one(tls_self_signed_cert.demo_keycloak[*].cert_pem)
 }
 
+output "web_certificate_arn" {
+  description = "벤핏 화면(내부 ALB) HTTPS 인증서 ARN. 웹 앱 Ingress의 certificate-arn 주석에 넣는다"
+  value       = one(aws_acm_certificate.web[*].arn)
+}
+
 output "onprem_cidr" {
   value = var.onprem_cidr
 }

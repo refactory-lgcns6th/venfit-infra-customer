@@ -62,6 +62,7 @@
 - GuardDuty: `guardduty:CreateDetector`, `GetDetector`, `UpdateDetector`, `DeleteDetector`, `TagResource`(`security.tf`)
 - Bedrock: `bedrock:CreateInferenceProfile`, `GetInferenceProfile`, `DeleteInferenceProfile`, `TagResource`, `ListTagsForResource`(`bedrock.tf`)
 - EventBridge 규칙·API 대상·연결(`alerts.tf`): 사전 점검은 Slack 웹훅을 비워 만들지 않았다. 켜면 `events:PutRule`, `PutTargets`, `CreateApiDestination`, `CreateConnection`과 짝이 되는 조회·지우기
+- ACM: `acm:ImportCertificate`, `DescribeCertificate`, `GetCertificate`, `ListTagsForCertificate`, `AddTagsToCertificate`, `DeleteCertificate`(`web_tls.tf`, 12/23에 추가되어 결과에 없다)
 - SQS: `sqs:GetQueueAttributes`, `SetQueueAttributes`, `TagQueue`, `ListQueueTags`, `DeleteQueue`(결과에는 `CreateQueue`만 있다)
 - EKS: `eks:TagResource`, `UpdateNodegroupConfig`(Spot→온디맨드는 노드 그룹 교체), `DeleteCluster`, `DeleteNodegroup`, `DeleteAddon`
 - **지우기(1/23)용 Delete·Detach·Disassociate·Release 계열 전부**: 분석 기간이 destroy 전이라 결과에 없다. 서비스마다 Create에 짝이 되는 동작을 더한다(예: `ec2:DeleteVpc`, `DeleteNatGateway`, `ReleaseAddress`, `DeleteVpnConnection`, `rds:DeleteDBCluster`, `DeleteDBInstance`, `s3:DeleteBucket`, `iam:DeleteRolePolicy`, `kms:ScheduleKeyDeletion`, `cloudtrail:DeleteTrail`, `logs:DeleteLogGroup`, `secretsmanager:DeleteSecret`, `ecr:DeleteRepository`)
