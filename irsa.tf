@@ -194,6 +194,25 @@ data "aws_iam_policy_document" "agent" {
       }
     }
   }
+
+  # OpenAI 모델(GPT-6 Luna)은 추론 프로필과 함께 계정의 기본 프로젝트에도 InvokeModel 권한이 필요하다(모델 카드)
+  statement {
+    sid       = "DefaultProject"
+    actions   = local.bedrock_actions
+    resources = ["arn:aws:bedrock:${var.region}:${local.account_id}:project/default"]
+  }
+
+  # 임베딩(Titan V2): 서울 리전 안 기반 모델과 그것을 복사한 프로필만. 스트리밍은 없다
+  statement {
+    sid       = "EmbeddingModel"
+    actions   = ["bedrock:InvokeModel"]
+    resources = concat([local.bedrock_embedding_model_arn], aws_bedrock_inference_profile.embedding[*].arn)
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.region]
+    }
+  }
 }
 
 resource "aws_iam_policy" "agent" {

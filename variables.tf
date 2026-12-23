@@ -261,15 +261,21 @@ variable "bedrock_inference_mode" {
 }
 
 variable "bedrock_model_ids" {
-  description = "에이전트가 부를 모델. 기본 Haiku 5.5 + 상위 모델 Sonnet 5.5(Global 프로필 global.anthropic.claude-sonnet-5-5). 상위 모델은 호출의 10% 이내: IAM으로는 비율을 막을 수 없어 앱 설정(라우팅)이 지킨다"
+  description = "에이전트가 부를 LLM. Haiku 5.5만 쓴다(팀 결정 2026-12-23). 임베딩 모델은 bedrock_embedding_model_id에 따로 둔다"
   type        = list(string)
-  default     = ["anthropic.claude-haiku-5-5", "anthropic.claude-sonnet-5-5"]
+  default     = ["anthropic.claude-haiku-5-5"]
+}
+
+variable "bedrock_embedding_model_id" {
+  description = "업체 검색에서 요청 용어를 벡터로 바꾸는 모델. 서울 리전 안에서 바로 부른다(추론 모드와 상관없음). 중앙(venfit-infra-central embedding_model_id)과 같은 모델·차원(1024)이어야 한다"
+  type        = string
+  default     = "amazon.titan-embed-text-v2:0"
 }
 
 variable "bedrock_fallback_model_ids" {
-  description = "장애 때 쓸 대체 모델. 미리 검증한 모델만 넣는다(기능명세서 SYS-10). 허용 목록에 합쳐진다"
+  description = "장애 때 쓸 대체 모델. 미리 검증한 모델만 넣는다(기능명세서 SYS-10). 허용 목록에 합쳐진다. GPT-6 Luna(팀 결정 2026-12-23)는 서울에서 global 프로필로만 부른다"
   type        = list(string)
-  default     = []
+  default     = ["openai.gpt-6-luna"]
 }
 
 variable "enable_bedrock_app_profiles" {

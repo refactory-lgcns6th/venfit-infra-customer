@@ -30,8 +30,9 @@ budget_emails = ["you@example.com"]
 
 # 에이전트가 부를 Bedrock 모델
 # bedrock_inference_mode     = "global"                         # 국내 처리가 필요하면 "regional"(서울 리전 안 호출을 지원하는 모델만, README)
-# bedrock_model_ids          = ["anthropic.claude-haiku-5-5"]   # 상위 모델이 필요하면 "anthropic.claude-sonnet-5-5" 추가
-# bedrock_fallback_model_ids = []                               # 장애 때 쓸 대체 모델(미리 검증한 것만)
+# bedrock_model_ids          = ["anthropic.claude-haiku-5-5"]   # LLM은 Haiku 5.5만(2026-12-23)
+# bedrock_embedding_model_id = "amazon.titan-embed-text-v2:0"   # 중앙과 같은 모델·차원(1024)
+# bedrock_fallback_model_ids = ["openai.gpt-6-luna"]            # 장애 때 쓸 대체 모델(미리 검증한 것만)
 
 
 # 비용

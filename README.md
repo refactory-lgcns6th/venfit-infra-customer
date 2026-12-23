@@ -121,14 +121,17 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 
 ## LLM (Bedrock, 아키텍처 v2.0)
 
-- 기본 모델은 **Claude Haiku 5.5**. 판단이 어려운 단계(예: 판정이 애매할 때)에서만 상위 모델로 올린다. "단계 → 모델" 표와 올리는 조건은 에이전트 앱 설정에 둔다. 모델을 바꿀 때 코드는 고치지 않는다.
+- **결정(2026-12-23): LLM은 Claude Haiku 5.5, 장애 때 대체 모델은 GPT-6 Luna, 임베딩은 Titan Text Embeddings V2(1024차원)를 쓴다.** 상위 모델(Sonnet 5.5)은 쓰지 않는다. 모델을 바꿀 때 코드는 고치지 않고 변수만 바꾼다.
+- **임베딩:** Titan V2는 서울 리전 안에서만 부를 수 있고 global 프로필이 없다. 그래서 `bedrock_model_ids`에 넣지 않고 `bedrock_embedding_model_id`에 따로 둔다. 앱은 `terraform output bedrock_embedding_model` 값으로 `InvokeModel`을 부른다(`Converse`는 안 된다). 기본 차원이 바뀌어도 어긋나지 않게 요청에 `"dimensions": 1024`를 적는다.
+- **중앙과 같은 모델·차원이어야 한다.** 중앙이 만든 정의 벡터와 비교하기 때문이다. 한쪽만 바꾸면 검색 결과가 틀어지고, 바꾸면 벡터를 모두 다시 만들어야 한다.
 - 에이전트 역할만 Bedrock을 부를 수 있고, 아래 변수에 넣은 모델만 IAM에서 허용한다(허용 안 한 모델은 거부).
 
 | 변수 | 무엇 | 기본 |
 |---|---|---|
 | `bedrock_inference_mode` | `global`: Global 교차 리전 추론 프로필로 부른다. `regional`: 서울 리전 안에서만 처리한다(국내 처리, 기능명세서 SYS-12) | `"global"` |
-| `bedrock_model_ids` | 부를 모델. 상위 모델(예: `anthropic.claude-sonnet-5-5`)은 여기에 더한다 | `["anthropic.claude-haiku-5-5"]` |
-| `bedrock_fallback_model_ids` | 장애 때 쓸 대체 모델(기능명세서 SYS-10). 미리 검증한 모델만 넣는다. 허용 목록에 합쳐진다 | `[]` |
+| `bedrock_model_ids` | 부를 LLM | `["anthropic.claude-haiku-5-5"]` |
+| `bedrock_embedding_model_id` | 임베딩 모델(서울 리전 안 호출) | `"amazon.titan-embed-text-v2:0"` |
+| `bedrock_fallback_model_ids` | 장애 때 쓸 대체 모델(기능명세서 SYS-10). 미리 검증한 모델만 넣는다. 허용 목록에 합쳐진다 | `["openai.gpt-6-luna"]` |
 | `enable_bedrock_app_profiles` | 모델마다 애플리케이션 추론 프로필(태그 `Component = bedrock`, `Model = <ID>`) | `true` |
 
 - **`global`(기본):** 서울에서 Haiku 5.5는 Global 프로필(`global.anthropic.claude-haiku-5-5`)로만 부를 수 있어 요청이 해외 리전에서 처리될 수 있다(AWS 모델 카드: 서울 In-Region·Geo 미지원, Global 지원, 2026-12-17 확인). 호출은 고객사 계정 안에서 하고, Bedrock은 입력을 저장하거나 학습에 쓰지 않는다.
@@ -137,9 +140,10 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
   - **Haiku 5.5는 서울 리전 안 호출이 안 된다.** `regional`로 바꾸면 `bedrock_model_ids`도 서울 리전 안 호출을 지원하는 모델로 바꿔야 한다.
   - AWS 모델별 리전 표에 서울 리전 안 지원으로 나오는 Claude 모델은 Sonnet 5·Opus 5뿐이다. 그런데 같은 모델 카드의 엔드포인트 표는 "N/A"라 쓰게 되면 **계정에서 실제 호출로 먼저 확인한다**(이번 사전 점검 범위 밖).
   - 예: `bedrock_inference_mode = "regional"`, `bedrock_model_ids = ["anthropic.claude-sonnet-5"]`
-- **대체 모델:** 같은 모드로 부를 수 있는 모델만 넣는다(global이면 global 프로필이 있는 모델).
+- **대체 모델 GPT-6 Luna:** 서울에서는 `global.openai.gpt-6-luna`로만 부를 수 있다([모델 카드](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-luna.html)). OpenAI API가 아니라 Bedrock으로 부르므로 OpenAI 키는 쓰지 않는다. 앱은 Haiku와 같은 `Converse`로 부른다(애플리케이션 추론 프로필은 `Converse`·`InvokeModel`에서만 된다).
+- 대체 모델은 같은 모드로 부를 수 있는 모델만 넣는다. `regional`로 바꾸면 Luna도 서울 리전 안 호출이 안 되므로 `bedrock_fallback_model_ids`도 함께 바꾼다.
 - 애플리케이션 추론 프로필을 만드는 권한(`bedrock:CreateInferenceProfile`, `bedrock:TagResource`)은 인프라 apply 역할(bootstrap, AdministratorAccess)에 들어 있다. 교육용 계정에서 apply 하는 사람의 권한이 좁으면 `docs/required-permissions.md`에 적어 요청한다.
-- **비용 구분:** 앱은 모델 ID 대신 `terraform output bedrock_app_profile_arns`의 ARN을 `modelId`로 넘긴다. 그래야 Cost Explorer에서 모델별 비용이 태그로 나뉜다. 상위 모델은 앱의 호출 비율 상한과 예산 경보로 관리한다.
+- **비용 구분:** 앱은 모델 ID 대신 `terraform output bedrock_app_profile_arns`의 ARN을 `modelId`로 넘긴다. 그래야 Cost Explorer에서 모델별 비용이 태그로 나뉜다.
 - **확인 필요:** Global 프로필을 복사한 애플리케이션 추론 프로필을 부를 때 필요한 IAM 예시가 AWS 문서에 없다. 지금은 프로필 ARN과 기반 모델(프로필 조건)을 함께 허용했다. 계정 연결 뒤 실제 호출로 확인한다.
 - 모델 실험은 로컬에서 하고, AWS에서는 통합 테스트·시연·비용 측정만 한다. Bedrock 콘솔에서 쓸 모델의 사용 신청(Model access)을 먼저 한다.
 
@@ -307,7 +311,7 @@ Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그�
 - **DB 주소 두 개(Aurora).** 비밀 값 `venfit-customer-a/db-endpoints`의 `host_writer`, `host_reader`(비밀번호는 RDS 관리 비밀 값).
   - 쓰기·트랜잭션은 writer 주소를 쓴다. 읽기 전용 조회(목록, 대시보드, 보고서)는 reader 주소를 쓴다. Spring은 `@Transactional(readOnly = true)`로 나눈다. 1단계(1/12)는 writer 주소만 써도 된다.
   - writer가 바뀔 때 몇 초 동안 연결이 끊긴다. 재연결·재시도를 넣고 JVM DNS 캐시 TTL을 짧게(예: 5초) 둔다.
-- **업체 검색 인덱스(2단계, 1/12~1/16, 검색 담당).** Elasticsearch(`observability`)에 `ngram`(2~3) 분석기와 `nori`, BM25 필드, `dense_vector`(256차원) kNN을 둔다. 동기화 작업이 Aurora 변경분을 ES에도 넣는다. 늦으면 검색은 기존 방식으로 둔다.
+- **업체 검색 인덱스(2단계, 1/12~1/16, 검색 담당).** Elasticsearch(`observability`)에 `ngram`(2~3) 분석기와 `nori`, BM25 필드, `dense_vector`(1024차원) kNN을 둔다. 동기화 작업이 Aurora 변경분을 ES에도 넣는다. 늦으면 검색은 기존 방식으로 둔다.
 - 앱 배포 설정은 [venfit-deploy](https://github.com/refactory-lgcns6th/venfit-deploy)의 `apps/<앱>/`에 둔다. 이 레포의 이름(네임스페이스, IRSA 역할, 비밀 값, PriorityClass, gp3)을 그대로 쓴다.
 - **모든 파드에 requests/limits와 `priorityClassName`을 단다.** PriorityClass는 `install_k8s_addons = true`일 때 이 레포가 만든다.
   - `venfit-business`: 웹·백엔드, 에이전트, ERP 어댑터, 동기화(`mirror`), Valkey

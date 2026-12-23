@@ -1,6 +1,8 @@
 # 에이전트 역할(IRSA)로 Bedrock을 부른다.
 #   1) 허용한 모델: 애플리케이션 추론 프로필(Haiku 5.5)로 converse 1회 -> ALLOWED_OK
 #   2) 허용 안 한 모델: global.anthropic.claude-sonnet-5-5 -> AccessDenied 이면 DENIED_OK
+#   3) 임베딩: Titan V2로 1024차원 invoke-model 1회 -> EMBED_OK
+#   4) 대체 모델: 애플리케이션 추론 프로필(GPT-6 Luna)로 converse 1회 -> FALLBACK_OK
 apiVersion: v1
 kind: Pod
 metadata:
@@ -38,6 +40,21 @@ spec:
             echo DENIED_OK
           else
             cat /tmp/err; echo DENIED_UNKNOWN
+          fi
+          if aws bedrock-runtime invoke-model --region __REGION__ --model-id "__EMBEDDING_MODEL__" \
+               --cli-binary-format raw-in-base64-out \
+               --body '{"inputText":"M8 hex bolt","dimensions":1024,"normalize":true}' /tmp/embed.json > /dev/null \
+             && grep -q '"embedding"' /tmp/embed.json; then
+            echo EMBED_OK
+          else
+            echo EMBED_FAIL
+          fi
+          if aws bedrock-runtime converse --region __REGION__ --model-id "__FALLBACK_PROFILE_ARN__" \
+               --messages '[{"role":"user","content":[{"text":"Reply with OK."}]}]' \
+               --inference-config maxTokens=512 --query 'stopReason' --output text; then
+            echo FALLBACK_OK
+          else
+            echo FALLBACK_FAIL
           fi
       env:
         - name: HOME
