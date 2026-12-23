@@ -112,6 +112,11 @@ output "bedrock_app_profile_arns" {
   value       = { for id, p in aws_bedrock_inference_profile.app : id => p.arn }
 }
 
+output "bedrock_embedding_model" {
+  description = "임베딩 모델. 에이전트 앱이 InvokeModel의 modelId로 쓴다(프로필을 끄면 모델 ID). 차원은 앱이 1024로 보낸다"
+  value       = coalesce(one(aws_bedrock_inference_profile.embedding[*].arn), var.bedrock_embedding_model_id)
+}
+
 output "ha_status" {
   description = "이중화 상태(phase.tf): 주차, NAT 개수(1주차 1·2주차 3), Aurora 인스턴스 영역, 노드 그룹별 근무시간 대수(합계 6), 노드 서브넷(영역마다 1개)"
   value = {

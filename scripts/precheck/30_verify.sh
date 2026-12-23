@@ -92,6 +92,8 @@ log "3. IRSA"
 AGENT_ROLE=$(tf_out_key irsa_role_arns agent)
 APP_READER=$(tf_out_key secret_reader_role_arns venfit-app)
 HAIKU_PROFILE=$(tf_out_key bedrock_app_profile_arns anthropic.claude-haiku-5-5)
+EMBEDDING_MODEL=$(tf_out bedrock_embedding_model)
+FALLBACK_PROFILE=$(tf_out_key bedrock_app_profile_arns openai.gpt-6-luna)
 apply_tmpl "$M/namespaces.yaml" "AGENT_ROLE_ARN=${AGENT_ROLE}" "SECRET_READER_APP_ROLE_ARN=${APP_READER}"
 
 # 비밀 값 central에 시험 값이 없으면 넣는다(값이 이미 있으면 건드리지 않는다)
@@ -108,12 +110,14 @@ if ! dry_skip "External Secrets"; then
   else result "External Secrets(secret-reader)" FAIL "kubectl -n venfit-app describe externalsecret precheck-central"; fi
 fi
 
-apply_tmpl "$M/bedrock-test.yaml" "REGION=${REGION}" "BEDROCK_PROFILE_ARN=${HAIKU_PROFILE}"
+apply_tmpl "$M/bedrock-test.yaml" "REGION=${REGION}" "BEDROCK_PROFILE_ARN=${HAIKU_PROFILE}" "EMBEDDING_MODEL=${EMBEDDING_MODEL}" "FALLBACK_PROFILE_ARN=${FALLBACK_PROFILE}"
 if ! dry_skip "Bedrock"; then
   out=$(pod_logs venfit-agent precheck-bedrock)
   echo "$out" > "${RESULTS_DIR}/bedrock.log"
   case "$out" in *ALLOWED_OK*) result "Bedrock Haiku 호출" PASS "에이전트 역할로 1회" ;; *) result "Bedrock Haiku 호출" FAIL "${RESULTS_DIR}/bedrock.log (모델 사용 신청, IAM)" ;; esac
   case "$out" in *DENIED_OK*) result "허용 안 한 모델 거부" PASS "Sonnet 5.5 AccessDenied" ;; *) result "허용 안 한 모델 거부" FAIL "${RESULTS_DIR}/bedrock.log" ;; esac
+  case "$out" in *EMBED_OK*) result "Bedrock 임베딩 호출" PASS "Titan V2 1024차원 1회" ;; *) result "Bedrock 임베딩 호출" FAIL "${RESULTS_DIR}/bedrock.log" ;; esac
+  case "$out" in *FALLBACK_OK*) result "Bedrock 대체 모델 호출" PASS "GPT-6 Luna 1회" ;; *) result "Bedrock 대체 모델 호출" FAIL "${RESULTS_DIR}/bedrock.log" ;; esac
 fi
 
 # ---------- 4. 네트워크 ----------

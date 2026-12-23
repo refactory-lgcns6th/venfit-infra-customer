@@ -36,7 +36,7 @@
 | ci | ECR(앱 이미지 6개 저장소), S3 sbom, Jenkins gp3-ci 10Gi | 사용량, 볼륨은 264시간 | `platform.tf`, `s3.tf`, `eks_addons.tf` | |
 | messaging | SQS | 요청 수 | `messaging.tf` | |
 | security | CloudTrail(관리 이벤트), CloudWatch Logs(흐름 로그·제어부 30일), GuardDuty, AWS Backup | 사용량 | `security.tf`, `network.tf` | |
-| bedrock | Claude Haiku 5.5 (상위·대체 모델은 설정으로 추가) | 토큰 수 | `bedrock.tf` | |
+| bedrock | Claude Haiku 5.5, Titan Text Embeddings V2, 대체 모델 GPT-6 Luna | 토큰 수 | `bedrock.tf` | |
 
 ## 노드 자원 (애드온이 쓰는 몫)
 
