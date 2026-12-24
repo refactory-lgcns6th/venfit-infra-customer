@@ -164,6 +164,7 @@
 | External Secrets | `kubectl -n venfit-app describe externalsecret precheck-central`(secret-reader 역할 주석, 비밀 값 이름) |
 | Bedrock 호출 | `precheck-results/precheck/bedrock.log`. AccessDenied면 모델 사용 신청 또는 IAM(bedrock.tf "확인 필요") |
 | 허용 안 한 모델 거부 | 같은 로그. 거부되지 않으면 에이전트 정책에 넓은 허용이 섞였다 |
+| 백엔드 역할 임베딩 호출·LLM 거부 | `precheck-results/precheck/bedrock-backend.log`. 임베딩은 IAM(`irsa.tf` backend `EmbeddingModel`), 서비스 계정 `venfit-app:backend`의 역할 주석, 모델 사용 신청. LLM이 `LLM_DENIED_FAIL`이면 백엔드 정책에 넓은 허용이 섞였고, `LLM_DENIED_UNKNOWN`이면 로그의 오류를 본다 |
 | VPN 터널 | 시연 EC2 `/var/log/venfit-demo-onprem.log`(SSM 셸), `sudo ipsec statusall` |
 | ERP 어댑터 → 시연 ERP | 시연 EC2 `systemctl status venfit-demo.service`, `docker ps -a`(ERP 빌드에 10분쯤). master 컨테이너가 Exited(2)면 `docker logs`에 `run.py: Permission denied`인지(12/19 원인: 코드를 umask 077로 받음, 12/20 고침) |
 | 네트워크 정책 | `precheck-results/precheck/netpol.log`. 허용 파드도 못 닿으면 서버 파드(`kubectl -n precheck-netpol describe pod netpol-server`). 막혀야 할 파드가 닿으면 VPC CNI 애드온 설정 `enableNetworkPolicy`(eks.tf)와 `kubectl -n kube-system get ds aws-node`의 네트워크 정책 에이전트 컨테이너 |

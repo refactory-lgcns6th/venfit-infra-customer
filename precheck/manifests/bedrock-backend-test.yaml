@@ -1,0 +1,64 @@
+# 백엔드 역할(IRSA)로 Bedrock을 부른다. 이 역할은 임베딩만 부를 수 있어야 한다(irsa.tf backend EmbeddingModel).
+#   1) 임베딩: Titan V2로 1024차원 invoke-model 1회 -> EMBED_OK
+#   2) LLM: 애플리케이션 추론 프로필(Haiku 5.5) -> IAM이 거부하면 LLM_DENIED_OK
+#      모델 사용 신청을 하지 않아도 AccessDeniedException이 나므로, IAM 거부 문구(not authorized to perform)까지 본다
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backend
+  namespace: venfit-app
+  annotations:
+    eks.amazonaws.com/role-arn: __BACKEND_ROLE_ARN__
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: precheck-bedrock-backend
+  namespace: venfit-app
+spec:
+  serviceAccountName: backend
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  volumes:
+    - name: tmp
+      emptyDir: {}
+  containers:
+    - name: aws
+      image: public.ecr.aws/aws-cli/aws-cli:2.44.2
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          if aws bedrock-runtime invoke-model --region __REGION__ --model-id "__EMBEDDING_MODEL__" \
+               --cli-binary-format raw-in-base64-out \
+               --body '{"inputText":"M8 hex bolt","dimensions":1024,"normalize":true}' /tmp/embed.json > /dev/null \
+             && grep -q '"embedding"' /tmp/embed.json; then
+            echo EMBED_OK
+          else
+            echo EMBED_FAIL
+          fi
+          if aws bedrock-runtime converse --region __REGION__ --model-id "__BEDROCK_PROFILE_ARN__" \
+               --messages '[{"role":"user","content":[{"text":"Reply with OK."}]}]' \
+               --inference-config maxTokens=16 > /dev/null 2> /tmp/err; then
+            echo LLM_DENIED_FAIL
+          elif grep -q 'not authorized to perform' /tmp/err; then
+            echo LLM_DENIED_OK
+          else
+            cat /tmp/err; echo LLM_DENIED_UNKNOWN
+          fi
+      env:
+        - name: HOME
+          value: /tmp
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+      resources:
+        requests: {cpu: 50m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}
