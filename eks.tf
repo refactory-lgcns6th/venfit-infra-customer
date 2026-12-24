@@ -1,5 +1,33 @@
 # 사내 벤핏 EKS: 웹(React), 백엔드(Spring Boot), 에이전트 서비스(LangGraph),
 # 이벤트 처리기, 스케줄러, 미러링 작업, 관측(OTel·Phoenix)
+locals {
+  # EKS 기본 Corefile에 hosts 블록만 더한 것(ready 플러그인은 상태 확인에 꼭 있어야 한다).
+  # EKS 버전을 올릴 때는 새 클러스터의 기본값과 견준다: kubectl -n kube-system get cm coredns -o jsonpath='{.data.Corefile}'
+  coredns_corefile = <<-EOT
+    .:53 {
+        errors
+        health {
+            lameduck 5s
+        }
+        ready
+        hosts {
+            ${local.demo_onprem_ip} ${local.demo_keycloak_host}
+            fallthrough
+        }
+        kubernetes cluster.local in-addr.arpa ip6.arpa {
+            pods insecure
+            fallthrough in-addr.arpa ip6.arpa
+        }
+        prometheus :9153
+        forward . /etc/resolv.conf
+        cache 30
+        loop
+        reload
+        loadbalance
+    }
+  EOT
+}
+
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "20.37.2" # v20 마지막 버전. v21은 AWS provider 6.x가 필요하다
@@ -24,7 +52,12 @@ module "eks" {
   enable_irsa                              = true
 
   cluster_addons = {
-    coredns    = {}
+    # 시연 Keycloak 이름을 시연 EC2 주소로 풀어 준다. 애드온 설정값(corefile)에 두어야 노드가 다시 뜨거나
+    # 애드온을 올려도 남는다. coredns ConfigMap을 직접 고치면 다음 업데이트(OVERWRITE)에서 기본값으로 돌아간다.
+    # https://docs.aws.amazon.com/eks/latest/userguide/managing-coredns.html
+    coredns = var.enable_demo_onprem ? {
+      configuration_values = jsonencode({ corefile = local.coredns_corefile })
+    } : {}
     kube-proxy = {}
     # 네트워크 정책(NetworkPolicy) 적용: 기본 거부, 온프레미스 대역은 ERP 어댑터만 (정책 자체는 앱 배포 설정)
     vpc-cni = {

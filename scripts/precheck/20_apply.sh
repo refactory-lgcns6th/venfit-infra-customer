@@ -83,4 +83,4 @@ case "$rc" in
   *) result "두 번째 plan" FAIL "plan 오류(${rc}): ${RESULTS_DIR}/second-plan.txt" ;;
 esac
 write_results "apply.md"
-log "다음: scripts/precheck/30_verify.sh --env ${ENV_NAME}"
+log "다음: scripts/precheck/25_demo_tls.sh --env ${ENV_NAME} (시연 Keycloak 인증서) → 30_verify.sh"

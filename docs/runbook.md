@@ -44,6 +44,7 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 - ☐ `AWS_PROFILE=bootcamp make precheck-bootstrap ENV=edu` (GitHub 역할도 만든다. 권한이 없으면 README 2번의 `create_github_roles=false`).
 - ☐ (사람) GitHub 레포 Secret: `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `BUDGET_EMAILS`, Environment `customer`의 Secret `AWS_APPLY_ROLE_ARN`. 그다음 레포 변수: `AWS_REGION`, `AWS_CONNECTED=true`.
 - ☐ `AWS_PROFILE=bootcamp make precheck-apply ENV=edu` (또는 main에서 Actions → terraform → Run workflow).
+- ☐ `AWS_PROFILE=bootcamp make precheck-demo-tls ENV=edu` → 나온 공개 인증서를 venfit-deploy `apps/backend/venfit-demo-ca.crt`에 넣는 PR.
 - ☐ `terraform output ha_status`: NAT 3개, Aurora 인스턴스 영역 a·b·c, 노드 SPOT 6대, 노드 서브넷 3개.
 - ☐ (사람) Billing 콘솔 → 비용 할당 태그에서 `Component` 활성화(첫 apply 직후).
 - ☐ `AWS_PROFILE=bootcamp SKIP_SCHEDULE=1 make precheck-verify ENV=edu` (스케줄은 저녁에 실제로 돈다). VPN 터널, ERP 어댑터 → 시연 ERP, 시연 EC2 → 내부 ALB도 본다(12/22에 VPN을 못 켰다면 여기서 처음 확인한다). FAIL이면 [precheck.md](precheck.md) "FAIL이 나면"의 VPN 줄.

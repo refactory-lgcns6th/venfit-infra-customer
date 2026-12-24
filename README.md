@@ -48,6 +48,7 @@ export AWS_PROFILE=<프로필>
 make precheck-preflight  ENV=<환경>   # 00 조회만: 자격 증명, 한도, 영역, Bedrock, CLI
 make precheck-bootstrap  ENV=<환경>   # 10 (사전 점검) 추적·Access Analyzer 역할 먼저, state 버킷 + backend.<환경>.hcl
 make precheck-apply      ENV=<환경>   # 20 1차(클러스터) -> 2차(애드온) -> 다시 plan(변경 0)
+make precheck-demo-tls   ENV=<환경>   # 25 시연 Keycloak 인증서(사설 CA)를 비밀 값에 넣기
 make precheck-verify     ENV=<환경>   # 30 노드·IRSA·네트워크·배포 경로·운영 확인
 make precheck-neo4j      ENV=<환경>   # Neo4j 확인(verify 다음, root.yaml 적용 전)
 make precheck-failover   ENV=edu      # 40 장애 전환(1/12~1/16 교육용 계정에서만)
@@ -192,7 +193,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 - 가상 고객사 ERP 2종: 도담(`dodam`), VDF(`vdf`). **벤핏 하나가 ERP 연동 설정만 바꿔 도담과 VDF를 차례로 시험한다**(벤핏을 두 번 설치하지 않는다).
   - `demo_erp_images`에 이미지를 넣은 회사는 그 이미지를 `demo_erp_ports` 포트로 띄운다.
   - 비워 둔 회사는 [venfit-mock-erp](https://github.com/refactory-lgcns6th/venfit-mock-erp) `mock_companies`(`demo_erp_git_ref` 커밋)에서 그 회사 서비스만 빌드해 띄운다(`demo_erp_seed_data = true`면 시연 데이터 포함).
-- Keycloak: 회사 SSO (`keycloak_image`, 기본 26.8.2, `start-dev`).
+- Keycloak: 회사 SSO (`keycloak_image`, 기본 26.8.2, `start-dev`). realm `venfit-demo`는 venfit-deploy [`demo/keycloak/`](https://github.com/refactory-lgcns6th/venfit-deploy/tree/main/demo/keycloak)의 파일(`demo_realm_git_ref` 커밋)을 처음 뜰 때 가져온다.
 - 메일 서버: 회사 메일 (`mail_server_image`, 기본 Mailpit v1.35.1). SMTP 1025, 조회 API·웹 화면 8025. 견적 메일은 ERP 어댑터가 VPN 너머 이 서버로 보낸다(SES 없음).
 
 ```
@@ -202,12 +203,12 @@ EKS(백엔드) → 같은 VPN → 시연 EC2의 Keycloak 8443 (HTTPS, 로그인�
 ```
 
 - 첫 부팅 때 Secrets Manager에서 터널 정보(`venfit-customer-a/vpn`)와 시연용 값(`venfit-customer-a/demo-onprem`)을 읽어 설정한다. ERP를 빌드하면 10분쯤 걸린다. 설치 로그: `/var/log/venfit-demo-onprem.log`
-- `venfit-demo-onprem` 비밀 값: Keycloak 관리자 비밀번호(`keycloak_admin_password`)와 HTTPS 인증서·키(`keycloak_tls_cert`, `keycloak_tls_key`), ERP API 키(`vdf_api_key`, `dodam_api_token`). Terraform이 만들고 출력하지 않는다(state에는 남는다). 이미지 방식 ERP에도 같은 이름의 환경 변수(`VDF_API_KEY`, `DODAM_API_TOKEN`)로 넘긴다.
+- `venfit-demo-onprem` 비밀 값: Keycloak 관리자 비밀번호(`keycloak_admin_password`), ERP API 키(`vdf_api_key`, `dodam_api_token`). Terraform이 만들고 출력하지 않는다(state에는 남는다). 이미지 방식 ERP에도 같은 이름의 환경 변수(`VDF_API_KEY`, `DODAM_API_TOKEN`)로 넘긴다.
 - 밤에 꺼졌다 켜지면 `venfit-demo.service`가 모두 다시 올린다. 메일 서버는 영구 저장을 두지 않아 껐다 켜면 받은 메일이 비워진다.
-- 보안 그룹: 터널 주소 2개의 IPsec(UDP 500·4500, ESP), 벤핏 VPC 대역(`vpc_cidr`)에서 오는 도담·VDF ERP API, Keycloak, 메일(SMTP·API)만 받는다. SSH 없음. 직원용 ERP 화면(8200·8100)은 열지 않고 SSM 포트 포워딩으로 본다.
-- 인스턴스 역할: `AmazonSSMManagedInstanceCore`(SSM 포트 포워딩), 비밀 값 `vpn`·`demo-onprem` 읽기만.
+- 보안 그룹: 터널 주소 2개의 IPsec(UDP 500·4500, ESP), 벤핏 VPC 대역(`vpc_cidr`)에서 오는 도담·VDF ERP API와 메일(SMTP·API), **프라이빗 서브넷 3개**에서 오는 Keycloak 8443만 받는다. Keycloak의 HTTP 8080은 컨테이너 밖으로 열지 않는다. SSH 없음. 직원용 ERP 화면(8200·8100)은 열지 않고 SSM 포트 포워딩으로 본다.
+- 인스턴스 역할: `AmazonSSMManagedInstanceCore`(SSM 포트 포워딩), 비밀 값 `vpn`·`demo-onprem`·`demo-keycloak-tls`·`backend-oidc` 읽기만.
 - EC2에서 strongSwan을 내리면(`sudo systemctl stop strongswan-starter`) ERP·메일 호출이 바로 막힌다. "고객사가 VPN을 끊으면 차단" 장면에 쓴다.
-- ERP 버전·이미지, Keycloak·메일 서버 이미지를 바꾸면 시연 EC2가 새로 만들어진다(데이터도 처음부터). EIP는 그대로라 VPN 설정은 바뀌지 않는다.
+- ERP 버전·이미지, Keycloak·메일 서버 이미지, realm 커밋을 바꾸면 시연 EC2가 새로 만들어진다(데이터도 처음부터). EIP는 그대로라 VPN 설정은 바뀌지 않는다.
 
 #### 벤핏(BE) 연결 값
 
@@ -215,7 +216,22 @@ EKS(백엔드) → 같은 VPN → 시연 EC2의 Keycloak 8443 (HTTPS, 로그인�
 
 - ERP 연동 설정(비밀 값 `venfit-customer-a/erp`): 도담 `http://<IP>:8201/erp` 또는 VDF `http://<IP>:8101/api` 중 시험할 쪽. API 키는 `venfit-customer-a/demo-onprem`의 `dodam_api_token`·`vdf_api_key`를 옮겨 적는다.
 - 메일(SMTP): `<IP>:1025`. 받은 메일은 `http://<IP>:8025`(조회 API·웹 화면)에서 본다.
-- Keycloak: `https://<IP>:8443`. 자체 서명 인증서라 백엔드가 `terraform output -raw demo_keycloak_ca_cert`의 인증서를 믿도록 넣어야 한다. `<IP>`는 `10.40.0.10`으로 고정이고 venfit-deploy 네트워크 정책도 이 주소만 허용한다
+- Keycloak: `https://keycloak.demo.internal:8443/realms/venfit-demo`. 백엔드만 직접 부른다(로그인 코드 → 토큰, 공개 키, 토큰 교환). ERP와 메일은 지금처럼 ERP 어댑터만 부른다.
+  - 이름은 CoreDNS가 `10.40.0.10`(고정)으로 풀어 준다. EKS 애드온 설정값(`eks.tf`의 `coredns_corefile`)에 있어 노드가 다시 뜨거나 애드온을 올려도 남는다. Route 53 사설 영역은 만들지 않는다.
+  - 클라이언트 비밀 값: `venfit-customer-a/backend-oidc`(`client_secret`, `svc_erp_vdf_read_client_secret`, `svc_erp_dodam_read_client_secret`). `venfit-app`의 `secret-reader`만 읽는다. 시연이면 Terraform이 만들고, 실제 고객사는 회사 IdP가 준 값을 사람이 넣는다.
+
+#### 시연 Keycloak 인증서 (사설 CA `venfit-demo-ca`)
+
+apply 뒤 한 번 돌린다. CA와 서버 인증서(이름 `keycloak.demo.internal`, 90일)를 만들어 `venfit-customer-a/demo-keycloak-tls`에 넣는다.
+
+```
+AWS_PROFILE=<프로필> make precheck-demo-tls ENV=edu
+```
+
+- **CA 개인 키와 서버 개인 키는 이 비밀 값과 시연 EC2에만 있다.** state와 저장소에는 없다.
+- 값이 들어오기 전에는 Keycloak이 뜨지 않는다. 시연 EC2의 `venfit-keycloak.service`가 30초마다 다시 확인한다(기록: `journalctl -u venfit-keycloak`).
+- 공개 인증서 `precheck-results/<환경>/venfit-demo-ca.crt`를 venfit-deploy `apps/backend/venfit-demo-ca.crt`에 넣어 PR로 올린다. 백엔드가 이 CA를 믿는다.
+- 다시 만들려면 `RENEW=1`을 앞에 붙이고, 시연 EC2에서 `sudo systemctl restart venfit-keycloak`을 한 뒤 공개 인증서도 바꾼다.
 
 #### 벤핏 화면 HTTPS
 
@@ -235,13 +251,15 @@ alb.ingress.kubernetes.io/inbound-cidrs: 10.40.0.0/16 # onprem_cidr
 
 준비: AWS CLI와 [Session Manager 플러그인](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)을 설치하고, IAM 사용자에게 `ssm:StartSession` 권한이 있어야 한다. 시연 EC2가 켜진 근무시간에만 된다.
 
+노트북 준비(벤핏에 로그인하는 사람): 로그인 화면은 브라우저가 `keycloak.demo.internal`로 직접 연다. 그래서 hosts 파일(관리자 권한, `C:\Windows\System32\drivers\etc\hosts`)에 `127.0.0.1 keycloak.demo.internal`을 넣고 아래 8443 포워딩을 켜 둔다. 공개 인증서를 넣지 않은 브라우저에서는 경고가 나온다.
+
 ```
 $ID = terraform output -raw demo_onprem_instance_id
 
 # 벤핏 화면: 내부 ALB (ALB 이름은 앱 Ingress가 만든 뒤 EC2 콘솔 → 로드 밸런서에서 확인). https://localhost:8000, 자체 서명이라 브라우저 경고가 나온다
 aws ssm start-session --target $ID --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=<내부 ALB DNS 이름>,portNumber=443,localPortNumber=8000"
 
-# Keycloak 관리 화면 (시연 EC2 자신의 8443, https://localhost:8443. 자체 서명이라 브라우저 경고가 나온다)
+# Keycloak 로그인·관리 화면 (시연 EC2 자신의 8443). 아래 "노트북 준비" 뒤 https://keycloak.demo.internal:8443 으로 연다
 aws ssm start-session --target $ID --document-name AWS-StartPortForwardingSession --parameters "portNumber=8443,localPortNumber=8443"
 
 # 시연 ERP 직원용 화면: 도담 8200, VDF 8100
