@@ -8,7 +8,7 @@ ARGS := --env $(ENV) $(if $(DRY_RUN),--dry-run,)
 
 .PHONY: precheck-preflight precheck-bootstrap precheck-apply precheck-verify precheck-failover precheck-link \
         precheck-permissions precheck-destroy precheck-leftovers precheck-dry-run \
-        precheck-vpn-up precheck-vpn-test precheck-vpn-down precheck-neo4j precheck-demo-tls
+        precheck-vpn-up precheck-vpn-test precheck-vpn-down precheck-neo4j precheck-demo-tls precheck-v11
 
 precheck-preflight:   ; bash $(S)/00_preflight.sh $(ARGS)
 precheck-bootstrap:   ; bash $(S)/10_bootstrap.sh $(ARGS)
@@ -16,6 +16,7 @@ precheck-apply:       ; bash $(S)/20_apply.sh $(ARGS)
 precheck-demo-tls:    ; bash $(S)/25_demo_tls.sh $(ARGS)
 precheck-verify:      ; bash $(S)/30_verify.sh $(ARGS)
 precheck-neo4j:       ; bash $(S)/neo4j_check.sh $(ARGS)
+precheck-v11:         ; bash $(S)/v11_check.sh $(ARGS)
 precheck-failover:    ; bash $(S)/40_failover.sh $(ARGS)
 precheck-link:        ; bash $(S)/50_link.sh $(ARGS)
 precheck-permissions: ; bash $(S)/80_permissions.sh $(ARGS)
@@ -32,4 +33,4 @@ precheck-dry-run:
 	  case $$f in *35_vpn_lab.sh) [ "$(ENV)" = precheck ] || continue; acts="up test down" ;; *) acts="-" ;; esac; \
 	  for a in $$acts; do [ "$$a" = - ] && a=; echo "== $$f $$a"; bash $$f $$a --env $(ENV) --dry-run --yes || exit 1; done; \
 	done
-	@echo "== $(S)/neo4j_check.sh"; bash $(S)/neo4j_check.sh --env $(ENV) --dry-run --yes
+	@for f in neo4j_check v11_check; do echo "== $(S)/$$f.sh"; bash $(S)/$$f.sh --env $(ENV) --dry-run --yes || exit 1; done

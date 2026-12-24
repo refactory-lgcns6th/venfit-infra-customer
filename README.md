@@ -51,6 +51,7 @@ make precheck-apply      ENV=<환경>   # 20 1차(클러스터) -> 2차(애드�
 make precheck-demo-tls   ENV=<환경>   # 25 시연 Keycloak 인증서(사설 CA)를 비밀 값에 넣기
 make precheck-verify     ENV=<환경>   # 30 노드·IRSA·네트워크·배포 경로·운영 확인
 make precheck-neo4j      ENV=<환경>   # Neo4j 확인(verify 다음, root.yaml 적용 전)
+make precheck-v11         ENV=<환경>   # 로그인·토큰 교환·에이전트 확인(작업 지시 v11)
 make precheck-failover   ENV=edu      # 40 장애 전환(1/12~1/16 교육용 계정에서만)
 make precheck-link       ENV=<환경>   # 50 중앙 배포 API 연결 시험(중앙 값은 실행할 때 입력, docs/precheck.md)
 make precheck-permissions ENV=<환경>  # 80 실제로 쓴 권한 뽑기(destroy 전에)
