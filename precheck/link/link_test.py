@@ -7,11 +7,11 @@
 
 확인하고 찍는 표시(한 줄에 하나)
   API_401_OK        키 없이 부르면 401
-  MANIFEST_OK       고객사 키로 GET /manifest → S3 서명 URL → manifest.json(봉투) 받기
+  MANIFEST_OK       고객사 키로 GET /manifest → 서명된 목록 받기(자리 채움 코드가 떠 있으면 S3 서명 URL로 받는다)
   SIG_OK            KMS 공개 키(ECDSA P-256)로 payload 서명 확인
   TAMPER_REJECT_OK  payload를 한 바이트 바꾸면 서명 확인이 실패
   SIGNAL_REJECT_OK  금지 필드(unit_price)가 섞인 신호는 400
-  SIGNAL_202_OK     다섯 필드 신호 1건은 202
+  SIGNAL_202_OK     다섯 필드 신호 1건은 202(형식은 작업 지시 v11: spec은 목록)
 실패하면 같은 이름에 _FAIL을 붙여 찍는다.
 
 CI 시험: link_test.py verify <공개 키 PEM> <원문 파일> <DER 서명 파일>  (맞으면 종료 코드 0)
@@ -136,20 +136,21 @@ def run():
     good &= _mark("API_401", code == 401, f"키 없음 {code}")
 
     code, body = _call(f"{api}/manifest", headers=auth)
-    env = None
+    env, v11 = None, True
     if code == 200:
-        url = json.loads(body)["manifest_url"]
-        c2, raw = _call(url)
-        if c2 == 200:
-            env = json.loads(raw)
-        good &= _mark("MANIFEST", c2 == 200 and env.get("format") == "venfit-bundle-manifest", f"API {code}, S3 {c2}")
+        env = json.loads(body)
+        v11 = "payload" in env
+        if not v11:  # 중앙 자리 채움 코드: 목록의 S3 서명 URL만 준다
+            c2, raw = _call(env["manifest_url"])
+            env = json.loads(raw) if c2 == 200 else None
+        good &= _mark("MANIFEST", bool(env) and env["signature"]["alg"] == "ECDSA_SHA_256", "v11 형식" if v11 else f"자리 채움 코드, S3 {c2}")
     else:
         good &= _mark("MANIFEST", False, f"API {code} {body[:200]!r}")
 
     if env:
         payload = base64.b64decode(env["payload"])
-        sig = base64.b64decode(env["signature"])
-        good &= _mark("SIG", verify(pem, payload, sig), f"key_id {env.get('key_id', '')}")
+        sig = base64.b64decode(env["signature"]["value"])
+        good &= _mark("SIG", verify(pem, payload, sig), f"key_id {env['signature']['key_id']}")
         bad = bytearray(payload)
         bad[-2] ^= 0x01
         good &= _mark("TAMPER_REJECT", not verify(pem, bytes(bad), sig))
@@ -159,7 +160,7 @@ def run():
     first = datetime.date.today().replace(day=1)
     month = (first - datetime.timedelta(days=1)).strftime("%Y-%m")
     signal = {"business_no": "1234567890", "item_concept": "육각 볼트",
-              "spec": {"axis": "나사 지름", "value": "M8"}, "evidence": "goods_received", "base_month": month}
+              "spec": [{"axis": "나사 지름", "value": "M8"}] if v11 else {"axis": "나사 지름", "value": "M8"}, "evidence": "goods_received", "base_month": month}
     hdr = {**auth, "content-type": "application/json"}
     code, body = _call(f"{api}/signals", "POST", hdr,
                        json.dumps({"signals": [{**signal, "unit_price": 1000}]}, ensure_ascii=False).encode())
