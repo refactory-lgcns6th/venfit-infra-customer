@@ -131,6 +131,30 @@ resource "aws_secretsmanager_secret_version" "neo4j_auth" {
   })
 }
 
+# 백엔드 로그인(OIDC) 클라이언트 비밀 값(작업 지시 v11). venfit-deploy의 ExternalSecret backend-oidc가 읽는다(venfit-app만).
+#   client_secret: venfit-backend(사람 로그인, 토큰 교환)
+#   svc_erp_*_read_client_secret: 사람 없이 도는 조회 작업(client credentials)
+# 시연이면 여기서 만들고 시연 Keycloak이 같은 값으로 realm을 채운다(값은 state에도 남는다. Valkey·Neo4j와 같다).
+# 실제 고객사(enable_demo_onprem = false)는 회사 IdP가 준 값을 사람이 넣는다.
+resource "random_password" "backend_oidc" {
+  for_each = var.enable_demo_onprem ? toset(["client_secret", "svc_erp_vdf_read_client_secret", "svc_erp_dodam_read_client_secret"]) : toset([])
+  length   = 40
+  special  = false
+}
+
+resource "aws_secretsmanager_secret" "backend_oidc" {
+  tags                    = { Component = "storage" }
+  name                    = "${local.name}/backend-oidc"
+  recovery_window_in_days = var.secret_recovery_window_days
+  description             = "백엔드 OIDC 클라이언트 비밀 값(client_secret, svc_erp_vdf_read_client_secret, svc_erp_dodam_read_client_secret)"
+}
+
+resource "aws_secretsmanager_secret_version" "backend_oidc" {
+  count         = var.enable_demo_onprem ? 1 : 0
+  secret_id     = aws_secretsmanager_secret.backend_oidc.id
+  secret_string = jsonencode({ for k, v in random_password.backend_oidc : k => v.result })
+}
+
 # ---------- 로그 ----------
 # 앱 로그는 CloudWatch가 아니라 클러스터 안 Elasticsearch(ECK, 30일)에 둔다(아키텍처 v2.6, Loki 대신).
 # 스냅샷은 S3 es-snapshots 버킷(30일). ES 자체(Elasticsearch·Kibana CR)는 venfit-deploy가 배포한다.

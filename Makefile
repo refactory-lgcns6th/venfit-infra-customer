@@ -8,11 +8,12 @@ ARGS := --env $(ENV) $(if $(DRY_RUN),--dry-run,)
 
 .PHONY: precheck-preflight precheck-bootstrap precheck-apply precheck-verify precheck-failover precheck-link \
         precheck-permissions precheck-destroy precheck-leftovers precheck-dry-run \
-        precheck-vpn-up precheck-vpn-test precheck-vpn-down precheck-neo4j
+        precheck-vpn-up precheck-vpn-test precheck-vpn-down precheck-neo4j precheck-demo-tls
 
 precheck-preflight:   ; bash $(S)/00_preflight.sh $(ARGS)
 precheck-bootstrap:   ; bash $(S)/10_bootstrap.sh $(ARGS)
 precheck-apply:       ; bash $(S)/20_apply.sh $(ARGS)
+precheck-demo-tls:    ; bash $(S)/25_demo_tls.sh $(ARGS)
 precheck-verify:      ; bash $(S)/30_verify.sh $(ARGS)
 precheck-neo4j:       ; bash $(S)/neo4j_check.sh $(ARGS)
 precheck-failover:    ; bash $(S)/40_failover.sh $(ARGS)
