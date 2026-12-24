@@ -21,7 +21,7 @@
 | `phase.tf` | 주차 변수 하나로 Aurora reader(b / b·c), NAT(a 1개 / 영역마다), 노드 대수(Spot 6 / 온디맨드 6)를 함께 바꾼다 | 1→2→1로 바꿔도 남는 인스턴스는 다시 만들어지지 않는다 |
 | `eks_addons.tf` | ALB 컨트롤러, External Secrets, EBS CSI + gp3 StorageClass, Argo CD(`argocd`), Jenkins(`cicd`) | `install_k8s_addons = true`일 때 |
 | `schedule.tf` | 평일 근무시간 스케줄: 노드 ASG 예약 조정, Aurora 클러스터·시연 EC2 시작·중지. 날짜별 늦은 중지, 사전 점검 일회성 시험 | `enable_work_hours_schedule`(기본 true), `work_hours_late_stops`, `work_hours_period`, `work_hours_test`(기본 null) |
-| `irsa.tf` | 파드별 IAM 역할: 에이전트(Bedrock Haiku 5.5만), 백엔드(SQS·S3·감사 로그), 동기화(S3), Elasticsearch 스냅샷(S3), Grafana(CloudWatch 지표), 네임스페이스별 비밀 값 읽기, EBS CSI, Jenkins 푸시(ECR·SBOM) | 아래 "네임스페이스와 서비스 계정" |
+| `irsa.tf` | 파드별 IAM 역할: 에이전트(Bedrock LLM과 임베딩), 백엔드(SQS·S3·감사 로그·Bedrock 임베딩만), 동기화(S3), Elasticsearch 스냅샷(S3), Grafana(CloudWatch 지표), 네임스페이스별 비밀 값 읽기, EBS CSI, Jenkins 푸시(ECR·SBOM) | 아래 "네임스페이스와 서비스 계정" |
 | `aurora.tf` | Aurora PostgreSQL 16.16(pgvector), db.t4g.medium 3개: writer(a)·reader(b)·reader(c). 저장소는 3개 영역 자동 복제, writer가 죽으면 reader가 승격 | 비밀번호는 RDS가 Secrets Manager에 자동 생성. 주소는 비밀 값 `db-endpoints`(`host_writer`, `host_reader`) |
 | `s3.tf` | `documents`(첨부 파일·메일 원문), `mirror`(중앙 묶음 임시), `audit`(앱 감사 로그), `es-snapshots`(Elasticsearch 스냅샷, 30일), `sbom` | documents·audit·sbom은 버전 보관 |
 | `messaging.tf` | SQS(PR 등록 이벤트 + DLQ) | 로그인은 고객사 SSO(시연 Keycloak), 메일은 고객사 메일 시스템(시연 EC2 메일 서버). Cognito·SES 없음 |
@@ -74,7 +74,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 
 | 네임스페이스 | 워크로드 | 서비스 계정 → AWS 권한 | 비밀 값(secret-reader) |
 |---|---|---|---|
-| `venfit-app` | 웹·백엔드, 동기화 작업, 이벤트 처리기, 스케줄러 | `backend`·`event-handler`·`scheduler` → SQS, S3 documents, audit(쓰기만) / `mirror` → S3 mirror | `central`, DB 관리자 비밀 값, `db-endpoints`, `valkey` |
+| `venfit-app` | 웹·백엔드, 동기화 작업, 이벤트 처리기, 스케줄러 | `backend`·`event-handler`·`scheduler` → SQS, S3 documents, audit(쓰기만), Bedrock 임베딩(Titan V2만) / `mirror` → S3 mirror | `central`, DB 관리자 비밀 값, `db-endpoints`, `valkey` |
 | `venfit-erp` | ERP 어댑터 | 없음 | `erp` |
 | `venfit-agent` | 에이전트, Valkey | `agent` → Bedrock | `valkey`(Valkey 비밀번호), `agent-db`(체크포인트 전용 DB 계정) |
 | `venfit-crawl` | 웹 탐색 | 없음 | `web-search` |
@@ -139,7 +139,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 - **결정(2026-12-23): LLM은 Claude Haiku 5.5, 장애 때 대체 모델은 GPT-6 Luna, 임베딩은 Titan Text Embeddings V2(1024차원)를 쓴다.** 상위 모델(Sonnet 5.5)은 쓰지 않는다. 모델을 바꿀 때 코드는 고치지 않고 변수만 바꾼다.
 - **임베딩:** Titan V2는 서울 리전 안에서만 부를 수 있고 global 프로필이 없다. 그래서 `bedrock_model_ids`에 넣지 않고 `bedrock_embedding_model_id`에 따로 둔다. 앱은 `terraform output bedrock_embedding_model` 값으로 `InvokeModel`을 부른다(`Converse`는 안 된다). 기본 차원이 바뀌어도 어긋나지 않게 요청에 `"dimensions": 1024`를 적는다.
 - **중앙과 같은 모델·차원이어야 한다.** 중앙이 만든 정의 벡터와 비교하기 때문이다. 한쪽만 바꾸면 검색 결과가 틀어지고, 바꾸면 벡터를 모두 다시 만들어야 한다.
-- 에이전트 역할만 Bedrock을 부를 수 있고, 아래 변수에 넣은 모델만 IAM에서 허용한다(허용 안 한 모델은 거부).
+- LLM은 에이전트 역할만, 임베딩은 에이전트와 백엔드 역할이 부를 수 있다. 아래 변수에 넣은 모델만 IAM에서 허용한다(허용 안 한 모델은 거부).
 
 | 변수 | 무엇 | 기본 |
 |---|---|---|

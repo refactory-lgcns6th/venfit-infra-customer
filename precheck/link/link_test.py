@@ -159,7 +159,7 @@ def run():
 
     first = datetime.date.today().replace(day=1)
     month = (first - datetime.timedelta(days=1)).strftime("%Y-%m")
-    signal = {"business_no": "1234567890", "item_concept": "육각 볼트",
+    signal = {"business_no": "1234567890", "item_name": "SUS 볼트 M8",
               "spec": [{"axis": "나사 지름", "value": "M8"}] if v11 else {"axis": "나사 지름", "value": "M8"}, "evidence": "goods_received", "base_month": month}
     hdr = {**auth, "content-type": "application/json"}
     code, body = _call(f"{api}/signals", "POST", hdr,
