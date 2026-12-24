@@ -102,6 +102,18 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 - 앱 로그는 CloudWatch가 아니라 클러스터 안 Elasticsearch(ECK 3노드, 영역마다 1, 30일)에 둔다. 스냅샷은 S3 `es-snapshots`(30일). ES는 업체 검색(BM25 + 벡터)도 맡고, 원본은 Aurora라 다시 만들 수 있는 사본이다. ECK 오퍼레이터는 이 레포(`eks_addons.tf`, `elastic-system`), Elasticsearch·Kibana는 venfit-deploy가 배포한다. CloudWatch에는 AWS 로그(VPC 흐름 로그, EKS 제어부, CloudTrail)만 쌓는다.
 - Phoenix 추적 기록은 Aurora 안 별도 DB에 둔다(앱 마이그레이션).
 
+#### 에이전트가 읽을 수 있는 것 (작업 지시 v11)
+
+에이전트에는 사용자 토큰을 주지 않는다. 백엔드는 `taskRunId`만 넘기고, 에이전트는 도구 API를 부를 때 자기 서비스 계정 토큰과 `X-Run-Id`를 보낸다(설정은 venfit-deploy).
+
+| 역할 | 권한 | 사용자 토큰·백엔드 비밀 값 |
+|---|---|---|
+| `venfit-customer-a-agent` (에이전트 파드) | Bedrock 호출만 | 없음 |
+| `venfit-customer-a-secret-reader-agent` (External Secrets) | `valkey`, `agent-db` 읽기만 | 없음 |
+
+- 서비스 계정 토큰은 kubelet이 만들고 바꾸므로 Secrets Manager에 자리를 두지 않는다. 신호를 보낼 때 쓰는 중앙 고객사 키는 `venfit-customer-a/central`에 이미 있고 `venfit-app`만 읽는다.
+- **Valkey는 백엔드와 에이전트가 같은 비밀번호로 쓴다.** 백엔드가 사용자 토큰이나 로그인 세션을 Valkey에 넣으면 에이전트도 읽을 수 있다. 넣지 않는다. 꼭 넣어야 하면 먼저 Valkey 계정(ACL)을 나눈다.
+
 ## 배포 흐름과 클러스터 도구
 
 - 앱: GitHub → Jenkins(EKS `cicd`) → ECR → Argo CD(EKS `argocd`, GitOps) → EKS
