@@ -123,7 +123,7 @@ output "bedrock_app_profile_arns" {
 }
 
 output "bedrock_embedding_model" {
-  description = "임베딩 모델. 에이전트 앱이 InvokeModel의 modelId로 쓴다(프로필을 끄면 모델 ID). 차원은 앱이 1024로 보낸다"
+  description = "임베딩 모델. 에이전트와 백엔드 앱이 InvokeModel의 modelId로 쓴다(프로필을 끄면 모델 ID). 차원은 앱이 1024로 보낸다"
   value       = coalesce(one(aws_bedrock_inference_profile.embedding[*].arn), var.bedrock_embedding_model_id)
 }
 

@@ -109,7 +109,7 @@ module "irsa_secret_reader" {
 }
 
 # ---------- 에이전트 서비스: Bedrock 호출 ----------
-# 모델 구성은 bedrock.tf. 에이전트 역할만 Bedrock을 부를 수 있고, 허용 목록(기본·상위·대체 모델) 밖은 거부된다.
+# 모델 구성은 bedrock.tf. LLM은 에이전트 역할만, 임베딩은 에이전트와 백엔드 역할이 부를 수 있고, 허용 목록(기본·상위·대체 모델) 밖은 거부된다.
 # global: AWS 문서의 Global cross-Region inference IAM 예시(3단계)를 따른다.
 #   1) 이 리전의 global 추론 프로필
 #   2) 이 리전의 기반 모델 (그 프로필을 거칠 때만)
@@ -268,6 +268,17 @@ data "aws_iam_policy_document" "backend" {
     sid       = "WriteAuditLog"
     actions   = ["s3:PutObject"]
     resources = ["${aws_s3_bucket.this["audit"].arn}/*"]
+  }
+  # 임베딩(Titan V2)만 부른다. 범위는 에이전트의 EmbeddingModel과 같다. LLM과 스트리밍은 허용하지 않는다
+  statement {
+    sid       = "EmbeddingModel"
+    actions   = ["bedrock:InvokeModel"]
+    resources = concat([local.bedrock_embedding_model_arn], aws_bedrock_inference_profile.embedding[*].arn)
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.region]
+    }
   }
 }
 
