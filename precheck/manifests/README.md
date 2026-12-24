@@ -7,6 +7,7 @@
 |---|---|---|
 | `namespaces.yaml` | 시험용 네임스페이스와 IRSA 서비스 계정(`venfit-agent:agent`, `venfit-app:secret-reader`) | - |
 | `bedrock-test.yaml` | 에이전트 역할로 Haiku 5.5, GPT-6 Luna, Titan V2 임베딩 호출 1회씩, 허용 안 한 모델(Sonnet 5.5) 거부 | `public.ecr.aws/aws-cli/aws-cli:2.44.2` |
+| `bedrock-backend-test.yaml` | 백엔드 역할(`venfit-app:backend`)로 Titan V2 임베딩 호출 1회, LLM(Haiku 5.5)은 IAM이 거부 | `public.ecr.aws/aws-cli/aws-cli:2.44.2` |
 | `external-secret.yaml` | `secret-reader` + SecretStore로 비밀 값 `central` 가져오기 | - |
 | `erp-reach.yaml` | `venfit-erp`에서 VPN 너머 시연 ERP 포트에 닿는지 | `public.ecr.aws/docker/library/busybox:1.38.0` |
 | `build.yaml` | Jenkins 빌드 파드 틀(`venfit-build`)과 같은 방식으로 BuildKit rootless가 노드(AL2023)에서 특권 없이, AWS 권한 없이(서비스 계정 토큰 없음) 빌드(RUN 한 줄)해 이미지 파일로 내보내는지. 푸시는 `ecr-push.yaml`이 확인 | `moby/buildkit:v0.35.2-rootless`, `busybox:1.38.0` |

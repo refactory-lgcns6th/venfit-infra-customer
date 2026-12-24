@@ -2,7 +2,7 @@
 # 30. docs/precheck.md 2~6번을 확인한다. 항목마다 PASS/FAIL을 표로 출력하고 precheck-results/<환경>/verify.md 에 남긴다.
 #
 #   2. 노드 수·영역 분포·AMI·구매 방식, 애드온 상태
-#   3. IRSA: 비밀 값 가져오기(External Secrets), Bedrock Haiku 호출 1회, 허용 안 한 모델 거부
+#   3. IRSA: 비밀 값 가져오기(External Secrets), Bedrock Haiku 호출 1회, 허용 안 한 모델 거부, 백엔드 역할은 임베딩만 되는지
 #   4. 내부 ALB, VPN 터널, 시연 EC2 -> 내부 ALB(SSM Run Command), ERP 어댑터 자리 -> 시연 ERP
 #      VPN이 꺼져 있으면(enable_vpn = false, 12/22 계정) VPN을 지나는 세 항목은 SKIP하고 시연 EC2 안에서 ERP 2종만 본다
 #      네트워크 정책(VPC CNI)이 들어오는 방향·나가는 방향을 실제로 막는지(시험 네임스페이스 precheck-netpol)
@@ -118,6 +118,17 @@ if ! dry_skip "Bedrock"; then
   case "$out" in *DENIED_OK*) result "허용 안 한 모델 거부" PASS "Sonnet 5.5 AccessDenied" ;; *) result "허용 안 한 모델 거부" FAIL "${RESULTS_DIR}/bedrock.log" ;; esac
   case "$out" in *EMBED_OK*) result "Bedrock 임베딩 호출" PASS "Titan V2 1024차원 1회" ;; *) result "Bedrock 임베딩 호출" FAIL "${RESULTS_DIR}/bedrock.log" ;; esac
   case "$out" in *FALLBACK_OK*) result "Bedrock 대체 모델 호출" PASS "GPT-6 Luna 1회" ;; *) result "Bedrock 대체 모델 호출" FAIL "${RESULTS_DIR}/bedrock.log" ;; esac
+fi
+
+# 백엔드 역할: 임베딩만 된다. 모델 사용 신청 뒤 다시 돌릴 때 옛 결과를 읽지 않게 파드를 먼저 지운다
+BACKEND_ROLE=$(tf_out_key irsa_role_arns backend)
+run kubectl -n venfit-app delete pod precheck-bedrock-backend --ignore-not-found
+apply_tmpl "$M/bedrock-backend-test.yaml" "BACKEND_ROLE_ARN=${BACKEND_ROLE}" "REGION=${REGION}" "BEDROCK_PROFILE_ARN=${HAIKU_PROFILE}" "EMBEDDING_MODEL=${EMBEDDING_MODEL}"
+if ! dry_skip "Bedrock(백엔드 역할)"; then
+  out=$(pod_logs venfit-app precheck-bedrock-backend)
+  echo "$out" > "${RESULTS_DIR}/bedrock-backend.log"
+  case "$out" in *EMBED_OK*) result "백엔드 역할 임베딩 호출" PASS "Titan V2 1024차원 1회" ;; *) result "백엔드 역할 임베딩 호출" FAIL "${RESULTS_DIR}/bedrock-backend.log (모델 사용 신청, IAM)" ;; esac
+  case "$out" in *LLM_DENIED_OK*) result "백엔드 역할 LLM 거부" PASS "Haiku 5.5 IAM 거부" ;; *) result "백엔드 역할 LLM 거부" FAIL "${RESULTS_DIR}/bedrock-backend.log" ;; esac
 fi
 
 # ---------- 4. 네트워크 ----------
