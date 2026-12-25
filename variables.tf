@@ -135,7 +135,7 @@ variable "demo_realm_repo_raw_url" {
 variable "demo_realm_git_ref" {
   description = "시연 Keycloak realm 파일의 venfit-deploy 커밋. 바꾸면 시연 EC2를 새로 만든다"
   type        = string
-  default     = "debf3d815d60a6d36ab4c14a7a4f6633aaa2a5a5"
+  default     = "8c8d6123f03846f0c2a9780cb489a2f4c23937d9"
 }
 
 variable "mail_server_image" {
