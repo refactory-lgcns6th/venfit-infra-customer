@@ -109,6 +109,7 @@ marks "사설 CA로 Keycloak 접속" DISCOVERY
 marks "로그인 토큰 aud" LOGIN
 marks "aud 교환" EXCHANGE_erp-vdf EXCHANGE_erp-dodam
 marks "erp.write 역할별" ERP_WRITE_requester ERP_WRITE_buyer ERP_WRITE_venfit-admin ERP_WRITE_precheck-operator
+marks "VDF 직원 토큰" VDF_USER_vdf-requester VDF_USER_vdf-buyer
 marks "조회 전용 클라이언트" SERVICE_svc-erp-vdf-read SERVICE_svc-erp-dodam-read
 marks "empNo 수정 거부" EMPNO_READONLY
 
