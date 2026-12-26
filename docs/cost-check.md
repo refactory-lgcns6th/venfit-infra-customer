@@ -74,14 +74,14 @@
 - 크롤러와 이벤트 처리·스케줄러는 배포 설정이 없어 넣지 않았다.
 - **요청값이 0인 도구가 많다**: Argo CD, Grafana, Fluent Bit, Trivy Operator, External Secrets, ALB 컨트롤러. 실제로는 메모리를 쓰므로 위 여유가 그만큼 준다. 1/12 주에 `kubectl top nodes`로 잰다.
 
-### 빌드 파드는 CPU 때문에 못 뜰 수 있다
+### 빌드 파드가 뜰 자리
 
-빌드 파드(`venfit-build`)는 노드 **한 대**에 2,560 MiB, 1,412m이 비어 있어야 뜬다(buildkit 500m, Trivy 200m, Semgrep 200m, Jenkins 연결용 `jnlp` 512m·512 MiB). 메모리는 되지만 CPU가 문제다.
+빌드 파드(`venfit-build`)는 노드 **한 대**에 2,560 MiB, 1,000m이 비어 있어야 뜬다(buildkit 500m, Trivy 200m, Semgrep 200m, Jenkins 연결용 `jnlp` 100m·512 MiB). 동시에 1개만 돈다.
 
-- DaemonSet이 280m을 쓰므로 빌드 파드가 뜰 노드에는 다른 파드가 238m까지만 있어야 한다.
-- Elasticsearch와 Neo4j(250m씩)가 영역 안에서 서로 다른 노드에 뜨면 **6대 모두 이 조건을 넘어 빌드가 `Pending`으로 남는다.** 같은 노드에 뜨더라도 업무 앱이 고르게 퍼지면 자리가 없을 수 있다.
-- 줄일 곳: `jnlp`의 512m은 차트 기본값이다. 연결만 맡으므로 `eks_addons.tf`의 `agent.resources`에서 낮출 수 있다. 아직 바꾸지 않았다.
-- 푸시 파드(`venfit-push`)는 768 MiB, 662m이라 자리를 찾기 쉽다.
+- DaemonSet이 280m을 쓰므로 그 노드의 다른 파드가 650m까지면 뜬다. Elasticsearch와 Neo4j가 서로 다른 노드에 떠도(250m씩) 400m이 남는다.
+- `jnlp`의 차트 기본 요청은 512m이다. 그대로 두면 다른 파드가 238m까지만 있어야 해서 **6대 모두 자리가 모자랄 수 있었다.** 연결만 맡으므로 100m으로 낮췄다(`eks_addons.tf`).
+- 푸시 파드(`venfit-push`)는 768 MiB, 250m이 필요하다.
+- 빌드가 `Pending`이면 `kubectl -n cicd describe pod <파드>`의 이벤트에 `Insufficient cpu`가 있는지 본다.
 
 ## 실측 (12/19~12/21 사전 점검, 2026-12-22 Cost Explorer 조회)
 
