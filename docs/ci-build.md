@@ -130,7 +130,7 @@ pipeline {
 
 - `Dockerfile`이 레포 맨 위가 아니면 `--local context=<폴더> --local dockerfile=<폴더>`로 바꾼다.
 - 빌드 단계는 `RUN`마다 사용자 이름공간 안의 root(밖에서는 사용자 1000)로 돈다. 노드 권한은 없다.
-- 빌드 파드는 레지스트리 인증이 없으므로 `FROM` 베이스 이미지는 공개 이미지(Docker Hub 공식, `public.ecr.aws`)만 쓴다.
+- 빌드 파드는 레지스트리 인증이 없으므로 `FROM` 베이스 이미지는 공개 이미지(Docker Hub 공식, `public.ecr.aws`, `gcr.io/distroless`)만 쓴다.
 - `stash`한 이미지 파일은 Jenkins 컨트롤러 볼륨(`gp3-ci`)을 거친다. 이미지가 크면(1GB 이상) 볼륨 크기를 본다.
 
 예외 파일 예시(앱 레포 `.trivyignore.yaml`):
