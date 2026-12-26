@@ -381,15 +381,18 @@ resource "helm_release" "jenkins" {
     }
     # Jenkinsfile에서 stage마다 agent { label 'venfit-build' } / agent { label 'venfit-push' }로 쓴다(docs/ci-build.md).
     # 기본 에이전트 설정(동시 1개)을 물려받는다. yamlTemplate은 통째로 바뀌므로 우선순위·노드 분리를 다시 적는다.
+    # EXCLUSIVE: 라벨을 지정한 단계만 받는다. 차트 기본값(NORMAL)이면 agent any 단계를 떠 있는 빈 푸시 파드가 가져갈 수 있다.
     additionalAgents = {
       venfit-build = {
         podName             = "venfit-build"
         customJenkinsLabels = ["venfit-build"]
+        nodeUsageMode       = "EXCLUSIVE"
         yamlTemplate        = yamlencode(local.jenkins_build_pod)
       }
       venfit-push = {
         podName             = "venfit-push"
         customJenkinsLabels = ["venfit-push"]
+        nodeUsageMode       = "EXCLUSIVE"
         serviceAccount      = "jenkins-push" # IRSA는 이 파드만
         yamlTemplate        = yamlencode(local.jenkins_push_pod)
       }

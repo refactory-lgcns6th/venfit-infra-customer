@@ -14,6 +14,8 @@
 
 빌드 파드에서 푸시 파드로는 Jenkins `stash`/`unstash`로 이미지 파일(`image.tar`)과 SBOM만 넘긴다. 동시 에이전트가 1개(`containerCap = 1`)라 두 파드가 차례로 뜬다.
 
+두 파드 틀은 `nodeUsageMode = "EXCLUSIVE"`라 라벨을 지정한 단계만 받는다. `agent any` 단계는 기본 에이전트에서 돈다. 차트가 세 틀에 모두 붙이는 라벨 `jenkins-jenkins-agent`는 푸시 파드에도 맞으므로 Jenkinsfile에 쓰지 않는다.
+
 ## 결정
 
 | 항목 | 정한 것 | 이유 |
@@ -112,7 +114,7 @@ pipeline {
       }
     }
     stage('배포 기록') {
-      agent any                         // 기본 에이전트(AWS 권한 없음)
+      agent any                         // 기본 에이전트(AWS 권한 없음). 빌드·푸시 파드는 라벨 없는 단계를 받지 않는다
       steps {
         unstash 'digest'
         // venfit-deploy에 다이제스트를 바꾸는 PR을 올린다. 사람이 병합하면 Argo CD가 그 다이제스트로 배포한다.
@@ -177,13 +179,13 @@ vulnerabilities:
   - "BuildKit rootless 빌드(권한 없음)": 같은 이미지·같은 보안 설정, 서비스 계정 토큰 없이 노드(AL2023)에서 `RUN`이 있는 빌드를 이미지 파일로 만든다(`precheck/manifests/build.yaml`).
   - "ECR 푸시(jenkins-push IRSA)": 푸시 권한을 확인한다(`precheck/manifests/ecr-push.yaml`).
 - GitHub 앱 자격 증명으로 PR이 올라가는지는 1/12 이후 첫 빌드에서 본다. 그 전에는 스크립트 시험과 차트 렌더, 플러그인 버전 조합만 확인했다.
-- Jenkins 안에서 두 파드 틀이 뜨고 `stash`로 넘어가는지는 1/12 첫 Jenkinsfile에서 본다.
+- Jenkins 안에서 두 파드 틀이 뜨고 `stash`로 넘어가는지는 1/12 첫 Jenkinsfile에서 본다. `agent any` 단계가 기본 에이전트에서 도는지도 함께 본다.
 
 ## 확인 필요
 
 - 게이트 예외 승인자(누가 `.trivyignore.yaml`·`nosemgrep` PR을 승인하나).
 - GitHub 앱을 만들 조직 관리자. 앱이 준비되기 전에는 사람이 `digest.txt`를 보고 venfit-deploy PR을 연다.
-- venfit-backend `Jenkinsfile`에 '배포 기록' 단계 추가(백엔드 담당).
+- venfit-backend `Jenkinsfile`의 '배포 기록' 단계는 https://github.com/refactory-lgcns6th/venfit-backend/pull/65 에 있다(2026-12-26 기준 병합 전).
 - 프론트엔드와 에이전트 레포에는 아직 Dockerfile이 없다(2026-12-26 기준). venfit-backend에는 3개(맨 위, `erp-adapter/`, `sync/`)가 있고, Jenkinsfile은 맨 위 백엔드 것만 있다.
 
 출처: https://github.com/moby/buildkit/blob/v0.35.2/docs/rootless.md, https://github.com/moby/buildkit/blob/v0.35.2/examples/kubernetes/job.rootless.yaml, https://github.com/semgrep/semgrep/releases/tag/v1.190.0, https://quay.io/repository/skopeo/stable, https://github.com/containers/skopeo/blob/main/docs/skopeo-copy.1.md(`--digestfile`), https://trivy.dev/latest/docs/configuration/filtering/(`.trivyignore.yaml`), Jenkins Helm 차트 jenkins-5.15.15 `values.yaml`(`additionalAgents`)·`templates/_helpers.tpl`(에이전트 서비스 계정), https://github.com/jenkinsci/github-branch-source-plugin/blob/master/docs/github-app.adoc, https://jenkinsci.github.io/kubernetes-credentials-provider-plugin/examples/(GitHub App).
