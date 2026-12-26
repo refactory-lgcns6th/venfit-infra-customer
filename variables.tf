@@ -29,7 +29,8 @@ variable "vpc_cidr" {
 variable "phase" {
   description = "운영 주차(작업 지시 v9). 1 = 1주차(1/12~15 기능 시험): Aurora writer a·reader b, NAT a 1개, 노드 Spot 6대. 2 = 2주차(1/18~22 장애 시험·시연): + Aurora reader c, NAT 영역마다, 노드 온디맨드 6대. 1→2→1로 바꿔도 남는 인스턴스는 다시 만들어지지 않는다(phase.tf)"
   type        = number
-  default     = 2
+  nullable    = false
+  # 기본값 없음: 빠뜨리면 다른 주차 구성으로 apply되므로 plan 전에 멈춘다
   validation {
     condition     = contains([1, 2], var.phase)
     error_message = "phase는 1 또는 2."
@@ -158,9 +159,14 @@ variable "eks_version" {
 }
 
 variable "eks_public_endpoint_cidrs" {
-  description = "kubectl로 접속할 수 있는 IP 대역. 시연 기간에는 팀 IP만 넣는다"
+  description = "kubectl로 접속할 수 있는 IP 대역. 팀 IP만 넣는다"
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  nullable    = false
+  # 기본값 없음: 빠뜨리면 plan 전에 멈춘다. 빈 목록과 모든 IP도 막는다
+  validation {
+    condition     = length(var.eks_public_endpoint_cidrs) > 0 && alltrue([for c in var.eks_public_endpoint_cidrs : can(cidrhost(c, 0)) && !endswith(c, "/0")])
+    error_message = "팀 공인 IP를 하나 이상 CIDR로 넣는다(예: 203.0.113.10/32). 모든 IP(/0)는 쓸 수 없다."
+  }
 }
 
 variable "eks_viewer_principal_arns" {
@@ -266,9 +272,10 @@ variable "work_hours_test" {
 }
 
 variable "install_k8s_addons" {
-  description = "클러스터를 먼저 만들고, 두 번째 apply에서 true로 바꿔 ALB 컨트롤러·External Secrets를 설치"
+  description = "클러스터를 먼저 만들고, 두 번째 apply에서 true로 바꿔 ALB 컨트롤러·External Secrets를 설치. 20_apply.sh가 단계마다 정한다"
   type        = bool
-  default     = false
+  nullable    = false
+  # 기본값 없음: 빠뜨리면 설치된 애드온을 지우게 되므로 plan 전에 멈춘다
 }
 
 # ---------- LLM ----------
@@ -371,8 +378,13 @@ variable "budget_alert_thresholds" {
 variable "budget_emails" {
   description = "예산 경보를 받을 메일(공개 로그에 나오지 않게 sensitive)"
   type        = list(string)
-  default     = []
+  nullable    = false
   sensitive   = true
+  # 기본값 없음: 빠뜨리면 예산 경보가 사라지므로 plan 전에 멈춘다
+  validation {
+    condition     = length(var.budget_emails) > 0 && alltrue([for m in var.budget_emails : can(regex("^[^@[:space:]]+@[^@[:space:]]+$", m))])
+    error_message = "예산 경보를 받을 메일을 하나 이상 넣는다."
+  }
 }
 
 variable "audit_retention_days" {

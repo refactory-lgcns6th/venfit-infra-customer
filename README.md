@@ -60,7 +60,11 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 ```
 
 - 모든 스크립트는 시작할 때 프로필과 계정 ID를 보여 주고 "이 계정이 맞습니까?"를 묻는다. `DRY_RUN=1`을 붙이면 실행할 명령만 출력한다(AWS 접속 없음).
-- 교육용 계정에서 GitHub Actions로 plan·apply 하려면 GitHub에 값을 넣는다. 이 레포는 공개라 로그를 누구나 볼 수 있다. 메일과 계정 번호가 들어 있는 값은 Variable이 아니라 Secret에 넣는다. 레포 Secret `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `BUDGET_EMAILS`, `EKS_VIEWER_PRINCIPAL_ARNS`(아래 "관측 화면 보기"), Environment `customer`의 Secret `AWS_APPLY_ROLE_ARN`, 레포 변수 `AWS_REGION`, `AWS_CONNECTED=true`(plan·apply를 켜는 값. Secret을 모두 넣은 뒤 마지막에 넣는다). IAM 역할을 만들 수 없는 계정이면 bootstrap은 `-var create_github_roles=false`, 본체는 `enable_work_hours_schedule = false`(아래 "운영 시간").
+- **plan·apply는 `envs/<환경>.tfvars`가 있는 PC에서 `make precheck-apply`로만 한다.** GitHub Actions는 검사만 하고 AWS에 접속하지 않는다. GitHub에 등록할 Variable·Secret은 없다.
+  - Actions로 하지 않는 이유: tfvars를 커밋하지 않아 값이 빠지고, API 주소를 팀 IP로 좁히면 GitHub 실행기가 클러스터에 접속하지 못한다. 공개 로그에 팀 IP와 IAM 이름도 남는다.
+  - `phase`, `eks_public_endpoint_cidrs`, `install_k8s_addons`, `budget_emails`는 기본값이 없다. 빠지거나 비어 있으면 plan을 만들기 전에 멈춘다. 나머지는 빠져도 멈추지 않고 기본값이 된다.
+  - 본 배포 동안 apply는 한 PC에서 같은 IAM 사용자로 한다. 다른 사용자로 apply하면 클러스터 관리자가 그 사용자로 바뀐다. PC를 바꿔야 하면 `envs/edu.tfvars`를 공개되지 않는 방법으로 그대로 옮긴다.
+- IAM 역할을 만들 수 없는 계정이면 `enable_work_hours_schedule = false`로 둔다(아래 "운영 시간").
 - apply 뒤에 사람이 할 일:
   - Billing 콘솔에서 비용 할당 태그 `Component`를 활성화한다(아래 "비용").
   - 비밀 값 넣기(콘솔이나 CLI): `venfit-customer-a/erp`(시연이면 아래 "벤핏(BE) 연결 값"), `central`, `web-search`, `slack`
@@ -139,7 +143,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 클러스터를 만든 사람은 관리자다. 다른 팀원에게는 `observability` 네임스페이스의 port-forward만 연다. 비밀 값, 로그, `exec`, 다른 네임스페이스는 볼 수 없다.
 
 인프라 담당이 할 일
-1. 팀원의 IAM 사용자 ARN을 `eks_viewer_principal_arns`에, 공인 IP를 `eks_public_endpoint_cidrs`에 넣고, 그 tfvars가 있는 PC에서 `make precheck-apply`로 apply한다. ARN에는 계정 번호가 있으니 실제 tfvars에만 쓴다. Actions의 Run workflow는 tfvars를 읽지 않아, 그쪽으로 apply하면 접근 항목이 지워지고 API 주소가 모든 IP에 열린다.
+1. 팀원의 IAM 사용자 ARN을 `eks_viewer_principal_arns`에, 공인 IP를 `eks_public_endpoint_cidrs`에 넣고, 그 tfvars가 있는 PC에서 `make precheck-apply`로 apply한다. ARN에는 계정 번호가 있으니 실제 tfvars에만 쓴다.
    - apply하는 사람 자신의 ARN은 넣지 않는다. 이미 관리자로 등록돼 있어 apply가 실패한다.
 2. 팀원의 IAM 사용자에 `eks:DescribeCluster`를 준다. `update-kubeconfig`가 이 권한만 쓴다.
    ```json
@@ -348,11 +352,12 @@ EC2 셸이 필요하면 `aws ssm start-session --target $ID`.
 
 Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그래서 켜져 있는 16시에 apply하고, 복제본이 다 뜬 뒤 18시 스케줄로 멈춘다.
 
-1. `envs/edu.tfvars`에서 `phase = 2`로 바꾸는 PR을 올리고 plan을 검토한다. 기대하는 plan은 아래와 같다.
+1. (낮) apply하는 PC에서 최신 main을 받고 `envs/edu.tfvars`의 `phase`를 2로 바꾼다. tfvars는 커밋하지 않으므로 PR은 없다. `AWS_PROFILE=bootcamp make precheck-apply ENV=edu`를 돌려 plan을 보고, apply 질문에는 `no`를 넣어 멈춘다. 기대하는 plan은 아래와 같다.
+   - PC의 공인 IP가 `eks_public_endpoint_cidrs`에 있어야 한다. 없으면 애드온을 읽지 못해 plan이 실패한다.
    - 더해짐: Aurora reader `c`, NAT·EIP·프라이빗 라우팅 테이블·NAT 경로 `[1]`·`[2]`, VPN 경로 전파·S3 엔드포인트 연결 `"b"`·`"c"`
    - 그 자리에서 바뀜: b·c 서브넷의 라우팅 테이블 연결, 라우팅 테이블 a의 이름표, ASG 예약 조정의 desired 값
    - **replace·destroy는 0이어야 한다.** 있으면 apply하지 않는다.
-2. 16시에 main에서 Run workflow로 apply한다. 그다음 복제본이 `available`이 될 때까지 기다린다(보통 10~20분).
+2. 16시에 같은 명령을 다시 돌려 plan을 한 번 더 보고 `yes`를 넣는다. 그다음 복제본이 `available`이 될 때까지 기다린다(보통 10~20분).
    ```
    aws rds describe-db-instances --query "DBInstances[?starts_with(DBInstanceIdentifier,'venfit-customer-a-')].[DBInstanceIdentifier,Engine,AvailabilityZone,DBInstanceStatus]" --output table
    ```
@@ -367,7 +372,7 @@ Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그�
      ```
      옮기지 않으면 1/18(월) 08:50 예약이 온디맨드 6대·Spot 0대로 맞춘다. 확인은 `kubectl get nodes -L eks.amazonaws.com/capacityType,topology.kubernetes.io/zone`로 한다.
 4. 18시 중지 확인: 노드 0대, Aurora 클러스터 `stopped`, 시연 EC2 `stopped`.
-5. 문제가 생기면 `phase = 1`로 되돌리는 PR을 올리고 apply한다. 이때도 클러스터가 켜져 있어야 인스턴스를 뺄 수 있다(평일 09~18시 안에 한다). a의 인스턴스와 NAT는 그대로 남는다.
+5. 문제가 생기면 `envs/edu.tfvars`를 `phase = 1`로 되돌리고 같은 명령으로 apply한다. 이때도 클러스터가 켜져 있어야 인스턴스를 뺄 수 있다(평일 09~18시 안에 한다). a의 인스턴스와 NAT는 그대로 남는다.
 
 ### 장애 전환 시험 (1/12~1/16 중, 사람이 실행)
 
@@ -444,18 +449,17 @@ Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그�
 
 ## GitHub 설정 (현재)
 
-- Environment `customer`: main 브랜치에서만 배포 가능. apply 역할은 이 Environment에서만 쓸 수 있다(OIDC 조건).
-- **OIDC `sub` 형식**: 2026-07-15 이후에 만든 레포는 `repo:소유자@ID/레포@ID:...`를 쓴다([GitHub 문서](https://docs.github.com/en/actions/reference/security/oidc)). bootstrap의 `github_subject_prefix`가 이 값의 앞부분이고, 실제 값과 다르면 GitHub Actions의 plan·apply가 AWS에서 거부된다. 레포를 새로 만들거나 옮기면 아래 명령으로 확인한 값으로 바꾼다.
+- **OIDC `sub` 형식**: 2026-07-15 이후에 만든 레포는 `repo:소유자@ID/레포@ID:...`를 쓴다([GitHub 문서](https://docs.github.com/en/actions/reference/security/oidc)). 지금은 GitHub용 AWS 역할을 만들지 않는다(bootstrap `create_github_roles` 기본 false). 나중에 만들면 `github_subject_prefix`가 이 값의 앞부분이어야 하고, 다르면 AWS가 거부한다. 레포를 새로 만들거나 옮기면 아래 명령으로 확인한 값으로 바꾼다.
   ```
   gh api repos/refactory-lgcns6th/venfit-infra-customer/actions/oidc/customization/sub --jq .sub_claim_prefix
   ```
-- apply는 main 병합 후 Actions → terraform → **Run workflow**를 직접 눌렀을 때만 돈다.
+- Actions에는 plan·apply 작업이 없다. apply는 PC에서만 한다(위 `make precheck-apply` 안내).
 - **main에는 자동 검사 `check (.)`, `check (bootstrap)`, `security`(보안 설정 검사)가 필수로 걸려 있다**(2026-12-16). 통과하지 않은 PR은 병합할 수 없다. 공개 레포라 무료 요금제에서도 걸 수 있다. 리뷰 승인 필수와 Environment 승인자 지정은 아직 걸지 않았다.
 - 배포 레포 venfit-deploy와 venfit-infra-central도 main에 자동 검사가 필수로 걸려 있다.
 
 ## 계정 연결 전에도 되는 것
 
-PR마다 `terraform fmt`, `validate`, `tflint`와 보안 설정 검사(Trivy 0.77.0, `security` 작업, HIGH·CRITICAL)가 돈다(AWS 접속 없음). 받아 들이기로 한 보안 항목은 `.trivyignore`에 이유와 함께 적는다. plan·apply 작업은 레포 변수 `AWS_CONNECTED`가 `true`가 아니면 건너뛴다.
+PR마다 `terraform fmt`, `validate`, `tflint`와 보안 설정 검사(Trivy 0.77.0, `security` 작업, HIGH·CRITICAL)가 돈다(AWS 접속 없음). 받아 들이기로 한 보안 항목은 `.trivyignore`에 이유와 함께 적는다.
 
 ## 비용
 

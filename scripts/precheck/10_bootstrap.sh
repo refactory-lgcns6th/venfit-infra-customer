@@ -7,7 +7,7 @@
 # - 사전 점검은 권한 목록(80_permissions.sh)용 CloudTrail 추적(S3)과 Access Analyzer 정책 생성 역할을
 #   **맨 먼저** 만든다(create_precheck_trail=true). 그 뒤의 state 버킷·본체 apply 작업이 모두 기록된다.
 #   99_leftovers.sh가 지운다. 추적을 만든 시각이 apply-times.md 첫 줄(80의 시작 시각)이 된다.
-# - 사전 점검은 GitHub 역할을 만들지 않는다(create_github_roles=false). 교육용 계정은 기본값(true).
+# - GitHub 역할은 만들지 않는다(create_github_roles 기본 false). Actions는 AWS에 접속하지 않는다.
 #
 # 사용: AWS_PROFILE=<프로필> scripts/precheck/10_bootstrap.sh [--env precheck|edu] [--dry-run] [--yes]
 # shellcheck source=scripts/precheck/lib.sh

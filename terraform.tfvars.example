@@ -2,13 +2,16 @@
 aws_profile   = "bootcamp"
 budget_emails = ["you@example.com"]
 
-# kubectl 접속 허용 IP (팀 IP로 좁힌다)
-# eks_public_endpoint_cidrs = ["1.2.3.4/32"]
+# kubectl 접속 허용 IP (필수, 팀 IP만)
+eks_public_endpoint_cidrs = ["203.0.113.10/32"]
 # 관측 화면을 볼 팀원의 IAM ARN (README "관측 화면 보기")
 # eks_viewer_principal_arns = ["arn:aws:iam::<계정 번호>:user/<이름>"]
 
-# 두 번째 apply에서 켠다 (ALB 컨트롤러, External Secrets, EBS CSI, Argo CD, Jenkins)
-# install_k8s_addons = true
+# 필수. ALB 컨트롤러, External Secrets, EBS CSI, Argo CD, Jenkins. 처음 만들 때 1차만 false (20_apply.sh가 정한다)
+install_k8s_addons = true
+
+# 필수. 운영 주차 1 | 2 (phase.tf)
+phase = 1
 
 # 노드 대수: Spot·온디맨드 그룹이 따로 있다. 1/12~1/15는 Spot 6. 1/15(금) 18:00 노드가 0대가 된 뒤 옮겨 apply (README)
 # node_spot_count      = 0
