@@ -25,7 +25,7 @@
 | `aurora.tf` | Aurora PostgreSQL 16.16(pgvector), db.t4g.medium 3개: writer(a)·reader(b)·reader(c). 저장소는 3개 영역 자동 복제, writer가 죽으면 reader가 승격 | 비밀번호는 RDS가 Secrets Manager에 자동 생성. 주소는 비밀 값 `db-endpoints`(`host_writer`, `host_reader`) |
 | `s3.tf` | `documents`(첨부 파일·메일 원문), `mirror`(중앙 묶음 임시), `audit`(앱 감사 로그), `es-snapshots`(Elasticsearch 스냅샷, 30일), `sbom` | documents·audit·sbom은 버전 보관 |
 | `messaging.tf` | SQS(PR 등록 이벤트 + DLQ) | 로그인은 고객사 SSO(시연 Keycloak), 메일은 고객사 메일 시스템(시연 EC2 메일 서버). Cognito·SES 없음 |
-| `platform.tf` | ECR(backend, frontend, agent, mirror, erp-adapter, crawler), 비밀 값 자리(erp, central, web-search, slack, slack-deploy, phoenix-api-key), Grafana 관리자 비밀 값(`grafana-admin`, 무작위 비밀번호), 예산(270 USD), PriorityClass 2개 | `mirror` = 동기화 작업 |
+| `platform.tf` | ECR(backend, frontend, agent, mirror, erp-adapter, crawler), 비밀 값 자리(erp, central, web-search, slack, slack-deploy, github-deploy, phoenix-api-key), Grafana 관리자 비밀 값(`grafana-admin`, 무작위 비밀번호), 예산(270 USD), PriorityClass 2개 | `mirror` = 동기화 작업 |
 | `bootstrap/` | state 버킷, GitHub OIDC, plan·apply 역할. 사전 점검만 권한 목록용 추적·Access Analyzer 역할(`create_precheck_trail`, `precheck_trail.tf`) | IAM 권한 없으면 버킷만 |
 
 클러스터 안에서 도는 것(앱 매니페스트는 이 레포 밖, Argo CD로 배포): 웹·백엔드(React·Spring Boot), 에이전트(Python·LangGraph), ERP 어댑터(온프레미스와 통신하는 유일한 서비스), Valkey(Redis 대체, 파드 1개, 영구 저장 없음), Neo4j Community(부품 스펙 그래프, 읽기 전용 사본 3개, 영역마다 1개), 웹 탐색, 동기화 작업(`mirror`, `graph-sync`), Jenkins, Argo CD, 관측(Fluent Bit·Elasticsearch·Kibana·Grafana·Phoenix), 점검(Falco·Trivy Operator).
@@ -83,7 +83,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 | `venfit-agent` | 에이전트, Valkey | `agent` → Bedrock | `valkey`(Valkey 비밀번호), `agent-db`(체크포인트 전용 DB 계정), `phoenix-api-key`(추적을 보내는 키) |
 | `venfit-crawl` | 웹 탐색 | 없음 | `web-search` |
 | `observability` | Fluent Bit, Elasticsearch·Kibana(ECK), Grafana, Phoenix, Falco, Trivy Operator | `elasticsearch` → S3 es-snapshots / `grafana` → CloudWatch 지표 읽기 | `slack`, `grafana-admin`, `phoenix`(Phoenix DB 계정·로그인 비밀 값), `grafana-db`(읽기 전용 DB 계정) |
-| `cicd` | Jenkins | `jenkins-push` → 앱 ECR 푸시, S3 sbom(쓰기만) | — |
+| `cicd` | Jenkins | `jenkins-push` → 앱 ECR 푸시, S3 sbom(쓰기만) | `github-deploy`(venfit-deploy PR을 올리는 GitHub 앱 키) |
 
 - v2.0 그림의 "관측" 네임스페이스는 쿠버네티스 이름 규칙(영문 소문자) 때문에 `observability`로 쓴다.
 - **비밀 값은 네임스페이스마다 자기 것만 읽는다.** External Secrets 컨트롤러에는 AWS 권한이 없다. 네임스페이스마다 서비스 계정 `secret-reader`(역할 주석 `eks.amazonaws.com/role-arn`)와 `SecretStore`를 만든다.
@@ -123,7 +123,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 ## 배포 흐름과 클러스터 도구
 
 - 앱: GitHub → Jenkins(EKS `cicd`) → ECR → Argo CD(EKS `argocd`, GitOps) → EKS
-- Argo CD가 지켜보는 배포 레포는 [venfit-deploy](https://github.com/refactory-lgcns6th/venfit-deploy)(공개)다. 앱 배포 설정, 네임스페이스, 서비스 계정(IRSA 역할 주석), `SecretStore`를 거기에 둔다. Jenkins는 빌드 뒤 그 레포의 이미지 태그를 바꾼다.
+- Argo CD가 지켜보는 배포 레포는 [venfit-deploy](https://github.com/refactory-lgcns6th/venfit-deploy)(공개)다. 앱 배포 설정, 네임스페이스, 서비스 계정(IRSA 역할 주석), `SecretStore`를 거기에 둔다. Jenkins는 빌드 뒤 그 레포에 이미지 다이제스트를 바꾸는 PR을 올리고, 사람이 병합한다([docs/ci-build.md](docs/ci-build.md) "배포 기록").
 - Jenkins 컨트롤러는 executor 0으로 두고, 빌드는 kubernetes 플러그인이 필요할 때 에이전트 파드로 띄운다. 에이전트 서비스 계정 `cicd:jenkins-push`는 벤핏 앱 ECR 저장소에만 푸시할 수 있다(장기 액세스 키 없음, IRSA).
   - **동시 빌드는 1개**(`agent.containerCap = 1`). 노드 메모리를 지키려는 것이다.
   - 컨트롤러·에이전트 모두 PriorityClass `venfit-platform`. 업무 파드(라벨 `venfit.io/tier: business`)가 있는 노드는 가능하면 피한다(podAntiAffinity).

@@ -71,10 +71,11 @@ locals {
     erp           = [aws_secretsmanager_secret.erp.arn]
     crawl         = [aws_secretsmanager_secret.web_search.arn]
     observability = [aws_secretsmanager_secret.slack.arn, aws_secretsmanager_secret.grafana_admin.arn, aws_secretsmanager_secret.phoenix.arn, aws_secretsmanager_secret.grafana_db.arn]
-    argocd        = [aws_secretsmanager_secret.slack_deploy.arn] # Argo CD 배포 알림 토큰
+    argocd        = [aws_secretsmanager_secret.slack_deploy.arn]  # Argo CD 배포 알림 토큰
+    cicd          = [aws_secretsmanager_secret.github_deploy.arn] # Jenkins가 venfit-deploy PR을 올리는 GitHub 앱 키
   }
-  # secret-reader 역할을 둘 네임스페이스(업무·관측 + Argo CD)
-  secret_reader_namespaces = merge(local.namespaces, { argocd = "argocd" })
+  # secret-reader 역할을 둘 네임스페이스(업무·관측 + Argo CD + Jenkins)
+  secret_reader_namespaces = merge(local.namespaces, { argocd = "argocd", cicd = "cicd" })
 }
 
 data "aws_iam_policy_document" "secret_reader" {

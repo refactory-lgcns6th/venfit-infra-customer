@@ -10,7 +10,7 @@
 |---|---|---|
 | `venfit-build` | **없음**(네임스페이스 기본 서비스 계정, 토큰도 안 붙임). 레지스트리 인증 파일도 없음 | 테스트, Semgrep, Trivy(비밀정보·IaC), 빌드(이미지 파일로만), 취약점 검사·SBOM, 차단 게이트 |
 | `venfit-push` | 서비스 계정 `jenkins-push`(IRSA): 벤핏 앱 ECR 저장소 푸시·당기기, S3 `sbom` 쓰기뿐 | 게이트를 통과한 이미지 파일을 ECR에 올리고, 다이제스트를 받아 SBOM을 그 이름으로 보관 |
-| 기본 에이전트 | 없음(토큰 안 붙임) | 다이제스트를 venfit-deploy에 기록(git) |
+| 기본 에이전트 | 없음(토큰 안 붙임) | 다이제스트를 바꾸는 venfit-deploy PR 올리기(GitHub 앱 토큰, 1시간짜리) |
 
 빌드 파드에서 푸시 파드로는 Jenkins `stash`/`unstash`로 이미지 파일(`image.tar`)과 SBOM만 넘긴다. 동시 에이전트가 1개(`containerCap = 1`)라 두 파드가 차례로 뜬다.
 
@@ -25,6 +25,7 @@
 | 취약점·SBOM | 같은 Trivy로 이미지 파일(`--input image.tar`)을 검사. 수정판이 있는 HIGH·CRITICAL이면 중단(`--ignore-unfixed --exit-code 1`). SBOM은 CycloneDX | 배포 계획서 5·6단계. 클러스터 안 Trivy Operator는 SBOM을 만들지 않는다(venfit-deploy) |
 | 푸시 | `quay.io/skopeo/stable:v1.25.1-immutable` `skopeo copy docker-archive:… docker://…` | 데몬 없이 이미지 파일을 올리고 다이제스트를 파일로 준다(`--digestfile`) |
 | 배포 기준 | **다이제스트**(`@sha256:…`). 태그는 빌드마다 새로 붙이고 덮어쓸 수 없다(ECR IMMUTABLE) | 같은 이름에 다른 이미지가 올라가도 모르고 배포되는 일을 막는다 |
+| 배포 기록 | Jenkins가 venfit-deploy에 **PR을 올리고 사람이 병합**한다. 자격 증명은 **GitHub 앱** | main은 자동 검사를 통과해야 병합된다. 배포 키로는 PR을 만들 수 없고, 개인 토큰은 사람 계정에 묶인다 |
 | 예외 | 앱 레포의 `.trivyignore.yaml`(취약점 ID, `statement`에 사유·승인자, `expired_at` 기한), Semgrep은 그 줄에 `# nosemgrep: <규칙> -- 사유`. 예외는 PR 리뷰로 승인 | 배포 계획서 "게이트 예외: 승인자·사유·기한" |
 
 ## 파드 구성
@@ -114,20 +115,23 @@ pipeline {
       agent any                         // 기본 에이전트(AWS 권한 없음)
       steps {
         unstash 'digest'
-        // venfit-deploy의 apps/<앱>/kustomization.yaml에서 images[].digest를 바꿔 커밋한다. Argo CD가 그 다이제스트로 배포한다.
-        // GitHub 쓰기 자격 증명은 아직 정하지 않았다(확인 필요). 정해지면 withCredentials로 감싼다.
-        sh '''
-          git clone --depth 1 https://github.com/refactory-lgcns6th/venfit-deploy.git deploy
-          d=$(cat digest.txt)
-          sed -i "s/^\\(    digest: \\).*/\\1\\"$d\\"/" "deploy/apps/$APP/kustomization.yaml"
-          git -C deploy diff
-        '''
+        // venfit-deploy에 다이제스트를 바꾸는 PR을 올린다. 사람이 병합하면 Argo CD가 그 다이제스트로 배포한다.
+        // 이미지는 이미 ECR에 있으므로, 여기서 실패하면 빌드를 '불안정'으로만 남기고 사람이 digest.txt로 PR을 연다.
+        catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
+          withCredentials([usernamePassword(credentialsId: 'github-deploy', usernameVariable: 'GH_APP', passwordVariable: 'GH_TOKEN')]) {
+            sh '''
+              git clone --depth 1 https://github.com/refactory-lgcns6th/venfit-deploy.git deploy
+              bash deploy/scripts/open_image_pr.sh "$APP" "$(cat digest.txt)"
+            '''
+          }
+        }
       }
     }
   }
 }
 ```
 
+- 브랜치마다 도는 작업이면 '푸시'와 '배포 기록'에 main만 도는 조건(`when`)을 둔다(venfit-backend `Jenkinsfile` 참고).
 - `Dockerfile`이 레포 맨 위가 아니면 `--local context=<폴더> --local dockerfile=<폴더>`로 바꾼다.
 - 빌드 단계는 `RUN`마다 사용자 이름공간 안의 root(밖에서는 사용자 1000)로 돈다. 노드 권한은 없다.
 - 빌드 파드는 레지스트리 인증이 없으므로 `FROM` 베이스 이미지는 공개 이미지(Docker Hub 공식, `public.ecr.aws`, `gcr.io/distroless`)만 쓴다.
@@ -142,17 +146,44 @@ vulnerabilities:
     expired_at: 2027-01-22
 ```
 
+## 배포 기록 (venfit-deploy PR)
+
+1. Jenkins가 venfit-deploy `scripts/open_image_pr.sh`를 부른다. 이 스크립트가 그 ECR 저장소를 쓰는 `apps/*/kustomization.yaml`의 `digest`를 바꾼다.
+2. 앱마다 브랜치 `jenkins/<앱>-image` 하나를 쓴다. 병합 전에 새 이미지가 나오면 열려 있는 PR이 새 다이제스트로 바뀐다. **이 브랜치에 사람이 커밋하지 않는다**(덮어쓴다).
+3. 사람이 PR을 병합하면 Argo CD가 배포한다. Argo CD에 등록하지 않은 앱은 병합해도 배포되지 않는다.
+
+### GitHub 앱 준비 (사람, 한 번)
+
+1. 조직 관리자가 조직 설정 → Developer settings → GitHub Apps에서 앱을 만든다. Webhook은 끄고, 레포 권한은 **Contents: Read and write**, **Pull requests: Read and write**만 준다.
+2. **`venfit-deploy` 하나에만** 설치한다(Only select repositories).
+3. 앱의 비밀 키(`.pem`)를 만들어 Jenkins가 읽는 PKCS#8 형식으로 바꾼다.
+   ```
+   openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt -in <받은 키>.pem -out github-app.pem
+   ```
+4. 1/12 apply 뒤 Secrets Manager `venfit-customer-a/github-deploy`에 JSON으로 넣는다. App ID는 따옴표로 감싸고, 키의 줄바꿈은 `\n`으로 적는다.
+   ```
+   jq -n --arg id "<App ID>" --rawfile key github-app.pem '{app_id: $id, private_key: $key}' > github-deploy.json
+   aws secretsmanager put-secret-value --secret-id venfit-customer-a/github-deploy --secret-string file://github-deploy.json
+   ```
+5. 두 `.pem` 파일과 `github-deploy.json`을 지운다. 레포에 커밋하지 않는다.
+6. venfit-deploy의 `platform`이 동기화되면 확인한다: `kubectl -n cicd get externalsecret github-deploy`가 Ready, Jenkins 화면의 Credentials에 `github-deploy`가 보인다.
+
+- 키가 새면 GitHub 앱 화면에서 그 키를 지우고 새로 만든다. 앱은 venfit-deploy에만 쓸 수 있고 main에는 자동 검사 없이 병합할 수 없다.
+- 1/23 정리 때 GitHub 앱도 지운다.
+
 ## 확인
 
 - 12/22 사전 점검 `30_verify` 5번:
   - "BuildKit rootless 빌드(권한 없음)": 같은 이미지·같은 보안 설정, 서비스 계정 토큰 없이 노드(AL2023)에서 `RUN`이 있는 빌드를 이미지 파일로 만든다(`precheck/manifests/build.yaml`).
   - "ECR 푸시(jenkins-push IRSA)": 푸시 권한을 확인한다(`precheck/manifests/ecr-push.yaml`).
+- GitHub 앱 자격 증명으로 PR이 올라가는지는 1/12 이후 첫 빌드에서 본다. 그 전에는 스크립트 시험과 차트 렌더, 플러그인 버전 조합만 확인했다.
 - Jenkins 안에서 두 파드 틀이 뜨고 `stash`로 넘어가는지는 1/12 첫 Jenkinsfile에서 본다.
 
 ## 확인 필요
 
 - 게이트 예외 승인자(누가 `.trivyignore.yaml`·`nosemgrep` PR을 승인하나).
-- venfit-deploy에 다이제스트를 쓸 GitHub 자격 증명(배포 키 또는 GitHub 앱)과 그 보관 위치(Secrets Manager `cicd`?). 그 전까지는 사람이 `digest.txt`를 보고 venfit-deploy PR을 연다.
+- GitHub 앱을 만들 조직 관리자. 앱이 준비되기 전에는 사람이 `digest.txt`를 보고 venfit-deploy PR을 연다.
+- venfit-backend `Jenkinsfile`에 '배포 기록' 단계 추가(백엔드 담당).
 - 프론트엔드와 에이전트 레포에는 아직 Dockerfile이 없다(2026-12-26 기준). venfit-backend에는 3개(맨 위, `erp-adapter/`, `sync/`)가 있고, Jenkinsfile은 맨 위 백엔드 것만 있다.
 
-출처: https://github.com/moby/buildkit/blob/v0.35.2/docs/rootless.md, https://github.com/moby/buildkit/blob/v0.35.2/examples/kubernetes/job.rootless.yaml, https://github.com/semgrep/semgrep/releases/tag/v1.190.0, https://quay.io/repository/skopeo/stable, https://github.com/containers/skopeo/blob/main/docs/skopeo-copy.1.md(`--digestfile`), https://trivy.dev/latest/docs/configuration/filtering/(`.trivyignore.yaml`), Jenkins Helm 차트 jenkins-5.15.15 `values.yaml`(`additionalAgents`)·`templates/_helpers.tpl`(에이전트 서비스 계정).
+출처: https://github.com/moby/buildkit/blob/v0.35.2/docs/rootless.md, https://github.com/moby/buildkit/blob/v0.35.2/examples/kubernetes/job.rootless.yaml, https://github.com/semgrep/semgrep/releases/tag/v1.190.0, https://quay.io/repository/skopeo/stable, https://github.com/containers/skopeo/blob/main/docs/skopeo-copy.1.md(`--digestfile`), https://trivy.dev/latest/docs/configuration/filtering/(`.trivyignore.yaml`), Jenkins Helm 차트 jenkins-5.15.15 `values.yaml`(`additionalAgents`)·`templates/_helpers.tpl`(에이전트 서비스 계정), https://github.com/jenkinsci/github-branch-source-plugin/blob/master/docs/github-app.adoc, https://jenkinsci.github.io/kubernetes-credentials-provider-plugin/examples/(GitHub App).

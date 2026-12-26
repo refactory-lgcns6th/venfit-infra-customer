@@ -52,6 +52,7 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 ## 4. 1/12: 비밀 값과 배포 레포 연결
 
 - ☐ (사람) Secrets Manager에 값 넣기: `venfit-customer-a/erp`(README "벤핏(BE) 연결 값"), `central`, `web-search`, `slack`, `slack-deploy`(`{"slack-token": "xoxb-..."}`, Slack 앱 봇 토큰, 권한 `chat:write`, 알림 채널에 앱 초대).
+- ☐ (사람) GitHub 앱을 만들어 venfit-deploy에만 설치하고 `github-deploy`에 키를 넣는다([ci-build.md](ci-build.md) "GitHub 앱 준비"). 앱 만들기는 1/12 전에 해 둘 수 있다. 없으면 이미지 PR은 사람이 올린다.
 - ☐ (사람) 알림 채널이 정해지면 `envs/edu.tfvars`에 `argocd_slack_channel`과 `aws_alert_slack_webhook_url`(Slack 수신 웹훅)을 넣고 plan → apply.
 - ☐ venfit-deploy `ACCOUNT_ID` 자리를 실제 계정 번호로 바꾸는 PR.
 - ☐ (사람) `kubectl apply -n argocd -f argocd/root.yaml` (venfit-deploy, 처음 한 번만). 사전 점검 시험 앱(`precheck-app`)이 남아 있으면 `kubectl -n argocd delete application precheck-app`.
