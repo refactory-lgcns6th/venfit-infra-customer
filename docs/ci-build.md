@@ -130,7 +130,7 @@ pipeline {
 
 - `Dockerfile`이 레포 맨 위가 아니면 `--local context=<폴더> --local dockerfile=<폴더>`로 바꾼다.
 - 빌드 단계는 `RUN`마다 사용자 이름공간 안의 root(밖에서는 사용자 1000)로 돈다. 노드 권한은 없다.
-- 빌드 파드는 레지스트리 인증이 없으므로 `FROM` 베이스 이미지는 공개 이미지(Docker Hub 공식, `public.ecr.aws`)만 쓴다.
+- 빌드 파드는 레지스트리 인증이 없으므로 `FROM` 베이스 이미지는 공개 이미지(Docker Hub 공식, `public.ecr.aws`, `gcr.io/distroless`)만 쓴다.
 - `stash`한 이미지 파일은 Jenkins 컨트롤러 볼륨(`gp3-ci`)을 거친다. 이미지가 크면(1GB 이상) 볼륨 크기를 본다.
 
 예외 파일 예시(앱 레포 `.trivyignore.yaml`):
@@ -153,6 +153,6 @@ vulnerabilities:
 
 - 게이트 예외 승인자(누가 `.trivyignore.yaml`·`nosemgrep` PR을 승인하나).
 - venfit-deploy에 다이제스트를 쓸 GitHub 자격 증명(배포 키 또는 GitHub 앱)과 그 보관 위치(Secrets Manager `cicd`?). 그 전까지는 사람이 `digest.txt`를 보고 venfit-deploy PR을 연다.
-- 프론트엔드·중앙 레포에는 아직 Dockerfile이 없다(2026-12-18 기준. venfit-backend는 있음, venfit-mock-erp는 `mock_companies/`에만).
+- 프론트엔드와 에이전트 레포에는 아직 Dockerfile이 없다(2026-12-26 기준). venfit-backend에는 3개(맨 위, `erp-adapter/`, `sync/`)가 있고, Jenkinsfile은 맨 위 백엔드 것만 있다.
 
 출처: https://github.com/moby/buildkit/blob/v0.35.2/docs/rootless.md, https://github.com/moby/buildkit/blob/v0.35.2/examples/kubernetes/job.rootless.yaml, https://github.com/semgrep/semgrep/releases/tag/v1.190.0, https://quay.io/repository/skopeo/stable, https://github.com/containers/skopeo/blob/main/docs/skopeo-copy.1.md(`--digestfile`), https://trivy.dev/latest/docs/configuration/filtering/(`.trivyignore.yaml`), Jenkins Helm 차트 jenkins-5.15.15 `values.yaml`(`additionalAgents`)·`templates/_helpers.tpl`(에이전트 서비스 계정).
