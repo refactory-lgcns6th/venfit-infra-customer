@@ -160,7 +160,7 @@ vulnerabilities:
    ```
    openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt -in <받은 키>.pem -out github-app.pem
    ```
-4. 1/12 apply 뒤 Secrets Manager `venfit-customer-a/github-deploy`에 JSON으로 넣는다. App ID는 따옴표로 감싸고, 키의 줄바꿈은 `\n`으로 적는다.
+4. 1/12 apply 뒤 Secrets Manager `venfit-customer-a/github-deploy`에 JSON으로 넣는다. App ID는 따옴표로 감싸고, 키의 줄바꿈은 `\n`으로 적는다(아래 `jq`가 해 준다). **Git Bash에서** 돌린다. PowerShell 5.1의 `>`는 파일을 UTF-16으로 저장해 값이 깨진다.
    ```
    jq -n --arg id "<App ID>" --rawfile key github-app.pem '{app_id: $id, private_key: $key}' > github-deploy.json
    aws secretsmanager put-secret-value --secret-id venfit-customer-a/github-deploy --secret-string file://github-deploy.json
@@ -168,7 +168,7 @@ vulnerabilities:
 5. 두 `.pem` 파일과 `github-deploy.json`을 지운다. 레포에 커밋하지 않는다.
 6. venfit-deploy의 `platform`이 동기화되면 확인한다: `kubectl -n cicd get externalsecret github-deploy`가 Ready, Jenkins 화면의 Credentials에 `github-deploy`가 보인다.
 
-- 키가 새면 GitHub 앱 화면에서 그 키를 지우고 새로 만든다. 앱은 venfit-deploy에만 쓸 수 있고 main에는 자동 검사 없이 병합할 수 없다.
+- 키가 새면 GitHub 앱 화면에서 그 키를 지우고 새로 만든다. 앱은 venfit-deploy에만 쓸 수 있고 main에는 자동 검사 없이 병합할 수 없다. 다만 필수 리뷰가 없어, 검사를 통과한 PR은 이 키로도 병합할 수 있다. 사람이 병합하는 것은 약속이다.
 - 1/23 정리 때 GitHub 앱도 지운다.
 
 ## 확인
