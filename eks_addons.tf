@@ -354,6 +354,12 @@ resource "helm_release" "jenkins" {
     agent = {
       containerCap      = 1
       yamlMergeStrategy = "merge"
+      # Jenkins 연결용 컨테이너(jnlp)의 자원. 빌드·푸시 파드도 물려받는다. 차트 기본 요청(512m)이면
+      # 빌드 파드가 노드 한 대에 1,412m을 요구해 뜨지 못할 수 있다(docs/cost-check.md). 상한은 차트 기본값 그대로다
+      resources = {
+        requests = { cpu = "100m", memory = "512Mi" }
+        limits   = { cpu = "512m", memory = "512Mi" }
+      }
       # 기본 에이전트와 빌드 파드는 푸시 권한(jenkins-push)을 갖지 않는다. 네임스페이스 기본 서비스 계정, 토큰 없음
       useDefaultServiceAccount = false
       yamlTemplate = yamlencode({
