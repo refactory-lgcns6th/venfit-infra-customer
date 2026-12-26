@@ -39,7 +39,7 @@
 - 모두 우선순위 `venfit-platform`, 업무 파드(`venfit.io/tier: business`)가 있는 노드를 피한다.
 - 자원: buildkit 요청 0.5 CPU·1Gi(상한 2 CPU·3Gi), semgrep 상한 1.5Gi. 큰 이미지(Spring Boot 등)가 넘치면 상한을 올린다.
 - 캐시는 파드마다 비워진다(emptyDir). 빌드가 느리면 빌드 캐시를 나중에 붙인다(빌드 파드는 레지스트리 권한이 없으므로 레지스트리 캐시는 쓰지 않는다).
-- Trivy 취약점 DB와 Semgrep 규칙은 빌드마다 NAT를 거쳐 받는다.
+- Trivy 취약점 DB와 Semgrep 규칙은 빌드마다 NAT를 거쳐 받는다. 취약점 DB는 자바용까지 약 1GB라 Trivy 제한 시간을 기본 5분에서 20분으로 늘린다.
 
 ## Jenkinsfile 예시 (앱 레포에 둔다)
 
@@ -48,23 +48,23 @@ pipeline {
   agent none
   options { skipDefaultCheckout() }
   environment {
-    REGION      = 'ap-northeast-2'
-    REGISTRY    = '<계정 ID>.dkr.ecr.ap-northeast-2.amazonaws.com' // terraform output ecr_urls
-    APP         = 'backend'                                         // backend, frontend, agent, mirror, erp-adapter, crawler
-    SBOM_BUCKET = '<sbom 버킷>'                                     // terraform output s3_buckets["sbom"]
+    // ECR_REGISTRY, SBOM_BUCKET은 Jenkins 전역 환경 변수로 들어 있다(eks_addons.tf). 계정 번호를 공개 레포에 적지 않는다
+    REGION = 'ap-northeast-2'
+    APP    = 'backend' // backend, frontend, agent, mirror, erp-adapter, crawler
   }
   stages {
     stage('검사·빌드') {
       agent { label 'venfit-build' }   // AWS 권한 없음
       steps {
-        checkout scm
         script {
-          env.TAG   = "${env.BUILD_NUMBER}-${env.GIT_COMMIT.take(7)}"   // ECR 태그는 덮어쓸 수 없다. 빌드마다 새 태그
-          env.IMAGE = "${env.REGISTRY}/venfit-customer-a/${env.APP}:${env.TAG}"
+          def scmVars = checkout scm   // 직접 부르면 env.GIT_COMMIT이 채워지지 않아 결과에서 꺼낸다
+          env.TAG   = "${env.BUILD_NUMBER}-${scmVars.GIT_COMMIT.take(7)}"   // ECR 태그는 덮어쓸 수 없다. 빌드마다 새 태그
+          env.IMAGE = "${env.ECR_REGISTRY}/venfit-customer-a/${env.APP}:${env.TAG}"
         }
         // 1. 테스트: 앱마다 다름(예: ./gradlew test). 필요한 도구 컨테이너는 앱 레포에서 정한다
         container('semgrep') {          // 2. 정적 분석: ERROR가 있으면 중단
-          sh 'semgrep scan --config p/default --error --severity ERROR --metrics=off'
+          // 이미지에 든 이 변수가 있으면 코드가 /src에 있다고 보고 멈춘다. Jenkins는 작업 폴더에 받는다
+          sh 'env -u SEMGREP_IN_DOCKER semgrep scan --config p/default --error --severity ERROR --metrics=off'
         }
         container('trivy') {            // 3. 비밀정보·IaC: HIGH 이상이면 중단
           sh 'trivy fs --scanners secret,misconfig --severity HIGH,CRITICAL --exit-code 1 .'
@@ -79,8 +79,8 @@ pipeline {
         container('trivy') {            // 5. SBOM, 6. 게이트: 수정판이 있는 HIGH·CRITICAL이면 중단
           sh '''
             ignore=""; [ -f .trivyignore.yaml ] && ignore="--ignorefile .trivyignore.yaml"
-            trivy image --input image.tar --format cyclonedx --output sbom.cdx.json
-            trivy image --input image.tar $ignore --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+            trivy image --timeout 20m --input image.tar --format cyclonedx --output sbom.cdx.json
+            trivy image --timeout 20m --input image.tar $ignore --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
           '''
         }
         stash name: 'image', includes: 'image.tar,sbom.cdx.json'
@@ -93,9 +93,10 @@ pipeline {
         unstash 'image'
         container('aws') {
           sh '''
+            set +x   # 켜 두면 비밀번호가 빌드 로그에 찍힌다
             pw=$(aws ecr get-login-password --region "$REGION")
             auth=$(printf 'AWS:%s' "$pw" | base64 | tr -d '\\n')
-            printf '{"auths":{"%s":{"auth":"%s"}}}' "$REGISTRY" "$auth" > /docker-config/config.json
+            printf '{"auths":{"%s":{"auth":"%s"}}}' "$ECR_REGISTRY" "$auth" > /docker-config/config.json
           '''
         }
         container('skopeo') {           // 7. 게이트를 통과한 이미지 파일만 올리고 다이제스트를 받는다

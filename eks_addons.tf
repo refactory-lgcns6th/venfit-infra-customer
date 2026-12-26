@@ -333,6 +333,23 @@ resource "helm_release" "jenkins" {
     controller = {
       priorityClassName = "venfit-platform"
       affinity          = local.jenkins_avoid_business
+      # 앱 레포 Jenkinsfile이 읽는 전역 환경 변수. 계정 번호가 든 값을 공개 레포에 적지 않기 위해 여기서 넣는다
+      JCasC = {
+        configScripts = {
+          global-env = yamlencode({
+            jenkins = {
+              globalNodeProperties = [{
+                envVars = {
+                  env = [
+                    { key = "ECR_REGISTRY", value = split("/", aws_ecr_repository.app["backend"].repository_url)[0] },
+                    { key = "SBOM_BUCKET", value = aws_s3_bucket.this["sbom"].bucket },
+                  ]
+                }
+              }]
+            }
+          })
+        }
+      }
     }
     agent = {
       containerCap      = 1
