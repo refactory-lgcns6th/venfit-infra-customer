@@ -1,7 +1,7 @@
 # 사내 DB: Aurora PostgreSQL(결정 2026-12-19, 작업 지시 v7 PR 10). RDS Multi-AZ를 대신한다.
 #   writer(a) 하나 + reader(1주차 b, 2주차 b·c, phase.tf). 쓰기는 writer 주소, 읽기 전용 조회는 reader 주소로 나눈다.
 #   writer가 죽으면 reader가 승격한다(보통 30초 안팎). 저장소는 3개 영역에 자동 복제되고 요금은 한 벌만 낸다.
-# 테이블: 같은 14개 논리 테이블(중앙 미러, CENTRAL 행은 읽기 전용) + 거래 7개 표 + 업무 모듈 + 대화·메일·법령 벡터 + Phoenix
+# 테이블: 같은 14개 논리 테이블(중앙 미러, CENTRAL 행은 읽기 전용) + 거래 7개 표 + 업무 모듈 + 대화·메일·법령 벡터. Phoenix(LLM 추적)는 같은 클러스터의 다른 DB(phoenix)
 # pgvector는 Aurora PostgreSQL 기본 제공. 앱 마이그레이션에서 CREATE EXTENSION vector; 로 켠다.
 # 출처: https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html
 #       https://docs.aws.amazon.com/AmazonRDS/latest/AuroraPostgreSQLReleaseNotes/AuroraPostgreSQL.Extensions.html
@@ -144,5 +144,75 @@ resource "aws_secretsmanager_secret_version" "agent_db" {
     port     = tostring(aws_rds_cluster.this.port)
     dbname   = aws_rds_cluster.this.database_name
     schema   = "agent_checkpoint"
+  })
+}
+
+# Phoenix(LLM 추적) 전용 DB 계정과 로그인 비밀 값. 업무 DB(venfit)가 아니라 같은 클러스터의 다른 DB(phoenix)를 쓴다.
+# 여기서는 비밀 값만 만든다. DB와 계정은 README "앱 팀에 전달할 것"의 SQL로 만든다.
+# 값은 state에도 남는다(agent-db와 같다). 출력하지 않는다.
+resource "random_password" "phoenix_db" {
+  length  = 32
+  special = false # 접속 주소(postgresql://)에 그대로 넣을 수 있게
+}
+
+# 로그인 토큰 서명 키. Phoenix 규칙: 32자 이상, 숫자와 소문자를 꼭 넣는다
+resource "random_password" "phoenix_secret" {
+  length      = 48
+  special     = false
+  min_lower   = 1
+  min_numeric = 1
+}
+
+# 첫 관리자(admin@localhost) 비밀번호. Phoenix의 강한 비밀번호 규칙: 12자 이상, 대문자·소문자·숫자·특수문자를 꼭 넣는다
+resource "random_password" "phoenix_admin" {
+  length           = 24
+  override_special = "-_.!"
+  min_upper        = 1
+  min_lower        = 1
+  min_numeric      = 1
+  min_special      = 1
+}
+
+resource "aws_secretsmanager_secret" "phoenix" {
+  tags                    = { Component = "rds" }
+  name                    = "${local.name}/phoenix"
+  recovery_window_in_days = var.secret_recovery_window_days
+  description             = "Phoenix DB 계정과 로그인 비밀 값(JSON: db_username, db_password, db_host, db_port, db_name, phoenix_secret, admin_initial_password)"
+}
+
+resource "aws_secretsmanager_secret_version" "phoenix" {
+  secret_id = aws_secretsmanager_secret.phoenix.id
+  secret_string = jsonencode({
+    db_username            = "venfit_phoenix"
+    db_password            = random_password.phoenix_db.result
+    db_host                = aws_rds_cluster.this.endpoint # writer. 추적 기록을 쓴다
+    db_port                = tostring(aws_rds_cluster.this.port)
+    db_name                = "phoenix"
+    phoenix_secret         = random_password.phoenix_secret.result
+    admin_initial_password = random_password.phoenix_admin.result
+  })
+}
+
+# Grafana "모델 비용" 화면용 읽기 전용 DB 계정. 업무 DB의 llm_usage에서 정해진 열만 읽는다(README SQL).
+resource "random_password" "grafana_db" {
+  length  = 32
+  special = false # Grafana 설정 파일이 $로 시작하는 값을 변수로 읽으므로 특수문자를 쓰지 않는다
+}
+
+resource "aws_secretsmanager_secret" "grafana_db" {
+  tags                    = { Component = "rds" }
+  name                    = "${local.name}/grafana-db"
+  recovery_window_in_days = var.secret_recovery_window_days
+  description             = "Grafana 읽기 전용 DB 계정(JSON: username, password, host, port, dbname)"
+}
+
+resource "aws_secretsmanager_secret_version" "grafana_db" {
+  secret_id = aws_secretsmanager_secret.grafana_db.id
+  secret_string = jsonencode({
+    username = "venfit_grafana_ro"
+    password = random_password.grafana_db.result
+    host     = aws_rds_cluster.this.reader_endpoint # reader. 화면 조회가 업무 쓰기를 방해하지 않게
+    port     = tostring(aws_rds_cluster.this.port)
+    dbname   = aws_rds_cluster.this.database_name
   })
 }

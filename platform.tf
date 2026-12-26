@@ -68,6 +68,15 @@ resource "aws_secretsmanager_secret" "web_search" {
   description             = "메타데이터 탐색용 웹 검색 API 키"
 }
 
+# 에이전트가 Phoenix에 추적을 보낼 때 쓰는 시스템 API 키. JSON {"api_key": "..."}.
+# 키는 Phoenix가 처음 뜬 뒤 화면에서 만들므로 여기서는 자리만 둔다. 값(version)을 두지 않아 사람이 넣은 값을 apply가 덮지 않는다.
+resource "aws_secretsmanager_secret" "phoenix_api_key" {
+  tags                    = { Component = "storage" }
+  name                    = "${local.name}/phoenix-api-key"
+  recovery_window_in_days = var.secret_recovery_window_days
+  description             = "에이전트가 Phoenix에 추적을 보낼 때 쓰는 시스템 API 키(JSON 키 api_key)"
+}
+
 # Grafana 관리자 계정. 차트가 동기화마다 비밀번호를 새로 만들지 않도록 여기서 한 번 만든다.
 # 값은 state에도 남는다. 출력하지 않는다. venfit-deploy의 ExternalSecret grafana-admin이 읽는다.
 resource "random_password" "grafana_admin" {
@@ -188,7 +197,7 @@ resource "aws_budgets_budget" "monthly" {
 # ---------- 파드 우선순위 (install_k8s_addons 일 때) ----------
 # 영역 하나가 멈춰 노드가 모자라면 업무 파드를 먼저 살린다. 앱 매니페스트는 priorityClassName으로 고른다.
 #   venfit-business : 웹·백엔드, 에이전트, ERP 어댑터, 동기화(mirror, graph-sync), Valkey, Neo4j
-#   venfit-platform : Jenkins, Argo CD, 관측(Fluent Bit·Loki·Grafana·Phoenix), 점검(Falco·Trivy Operator)
+#   venfit-platform : Jenkins, Argo CD, 관측(Fluent Bit·Elasticsearch·Kibana·Grafana·Phoenix), 점검(Falco·Trivy Operator)
 locals {
   priority_classes = {
     "venfit-business" = { value = 100000, description = "벤핏 업무 파드: 웹·백엔드, 에이전트, ERP 어댑터, 동기화, Valkey" }

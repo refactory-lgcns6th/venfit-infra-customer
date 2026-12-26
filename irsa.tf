@@ -62,14 +62,15 @@ module "irsa_ebs_csi" {
 # auth.jwt.serviceAccountRef 로 그 네임스페이스의 서비스 계정 secret-reader 역할을 쓴다(README).
 locals {
   # app의 agent_db: DB 안에 에이전트 계정을 만들 때 쓴다
-  # agent: Valkey 비밀번호와 체크포인트 전용 DB 계정만. DB 관리자 비밀 값은 없다(에이전트 파드 역할은 여전히 Bedrock만)
+  #   phoenix, grafana-db는 app에 주지 않는다. DB와 계정은 사람이 DB 관리자 계정으로 만들고, 백엔드가 읽을 일이 없다
+  # agent: Valkey 비밀번호, 체크포인트 전용 DB 계정, Phoenix에 추적을 보내는 API 키만. Phoenix의 DB 계정과 서명 키(phoenix)는 읽지 못한다. DB 관리자 비밀 값은 없다(에이전트 파드 역할은 여전히 Bedrock만)
   #   사용자 토큰, 백엔드 로그인 비밀 값(backend-oidc), ERP·중앙 키는 여기에 더하지 않는다(작업 지시 v11, README "에이전트가 읽을 수 있는 것")
   secret_reader_arns = {
     app           = [aws_secretsmanager_secret.central.arn, aws_rds_cluster.this.master_user_secret[0].secret_arn, aws_secretsmanager_secret.db_endpoints.arn, aws_secretsmanager_secret.valkey.arn, aws_secretsmanager_secret.neo4j_auth.arn, aws_secretsmanager_secret.agent_db.arn, aws_secretsmanager_secret.backend_oidc.arn]
-    agent         = [aws_secretsmanager_secret.valkey.arn, aws_secretsmanager_secret.agent_db.arn]
+    agent         = [aws_secretsmanager_secret.valkey.arn, aws_secretsmanager_secret.agent_db.arn, aws_secretsmanager_secret.phoenix_api_key.arn]
     erp           = [aws_secretsmanager_secret.erp.arn]
     crawl         = [aws_secretsmanager_secret.web_search.arn]
-    observability = [aws_secretsmanager_secret.slack.arn, aws_secretsmanager_secret.grafana_admin.arn]
+    observability = [aws_secretsmanager_secret.slack.arn, aws_secretsmanager_secret.grafana_admin.arn, aws_secretsmanager_secret.phoenix.arn, aws_secretsmanager_secret.grafana_db.arn]
     argocd        = [aws_secretsmanager_secret.slack_deploy.arn] # Argo CD 배포 알림 토큰
   }
   # secret-reader 역할을 둘 네임스페이스(업무·관측 + Argo CD)
