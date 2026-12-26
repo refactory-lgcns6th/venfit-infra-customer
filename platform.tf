@@ -61,6 +61,15 @@ resource "aws_secretsmanager_secret" "slack_deploy" {
   description             = "Argo CD 배포 알림용 Slack 봇 토큰(JSON 키 slack-token)"
 }
 
+# Jenkins가 venfit-deploy에 이미지 변경 PR을 올릴 때 쓰는 GitHub 앱. JSON {"app_id": "...", "private_key": "..."}(키는 PKCS#8).
+# venfit-deploy가 cicd 네임스페이스의 Secret github-deploy로 가져온다(secret-reader-cicd). 만드는 법은 docs/ci-build.md.
+resource "aws_secretsmanager_secret" "github_deploy" {
+  tags                    = { Component = "ci" }
+  name                    = "${local.name}/github-deploy"
+  recovery_window_in_days = var.secret_recovery_window_days
+  description             = "Jenkins가 venfit-deploy PR을 올릴 때 쓰는 GitHub 앱(JSON 키 app_id, private_key)"
+}
+
 resource "aws_secretsmanager_secret" "web_search" {
   tags                    = { Component = "storage" }
   name                    = "${local.name}/web-search"

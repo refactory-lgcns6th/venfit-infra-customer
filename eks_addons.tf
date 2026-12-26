@@ -333,6 +333,14 @@ resource "helm_release" "jenkins" {
     controller = {
       priorityClassName = "venfit-platform"
       affinity          = local.jenkins_avoid_business
+      # venfit-deploy PR을 올릴 GitHub 앱 자격 증명(docs/ci-build.md "배포 기록")
+      #   kubernetes-credentials-provider: cicd의 Secret github-deploy를 자격 증명으로 읽는다. Secret이 나중에 생겨도 되고, 없어도 Jenkins는 뜬다
+      #   github-branch-source: GitHub 앱 키로 1시간짜리 토큰을 만든다
+      # 출처: https://updates.jenkins.io/dynamic-stable-2.580.3/update-center.actual.json
+      additionalPlugins = [
+        "kubernetes-credentials-provider:1.324.v5271cd145cb_1",
+        "github-branch-source:1989.v8b_98b_d4859b_7",
+      ]
       # 앱 레포 Jenkinsfile이 읽는 전역 환경 변수. 계정 번호가 든 값을 공개 레포에 적지 않기 위해 여기서 넣는다
       JCasC = {
         configScripts = {
@@ -351,6 +359,7 @@ resource "helm_release" "jenkins" {
         }
       }
     }
+    rbac = { readSecrets = true } # 컨트롤러가 cicd 네임스페이스의 Secret만 읽는다
     agent = {
       containerCap      = 1
       yamlMergeStrategy = "merge"
