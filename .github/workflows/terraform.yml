@@ -21,8 +21,6 @@ env:
   # 공개 레포라 로그와 PR 댓글을 누구나 본다. 메일, 역할 주소, 버킷 이름(계정 번호 포함)은 Variable이 아니라 Secret으로 받는다.
   # 예산 경보 메일. Secret BUDGET_EMAILS 에 ["a@b.com"] 형식으로 넣는다
   TF_VAR_budget_emails: ${{ secrets.BUDGET_EMAILS || '[]' }}
-  # 관측 화면을 볼 팀원의 IAM ARN. Secret EKS_VIEWER_PRINCIPAL_ARNS 에 ["arn:aws:iam::...:user/..."] 형식으로 넣는다. 비어 있으면 접근 항목이 없다
-  TF_VAR_eks_viewer_principal_arns: ${{ secrets.EKS_VIEWER_PRINCIPAL_ARNS || '[]' }}
 
 jobs:
   # AWS 계정이 없어도 도는 검사: 형식, 문법, 린트

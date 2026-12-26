@@ -169,8 +169,8 @@ variable "eks_viewer_principal_arns" {
   default     = []
 
   validation {
-    condition     = alltrue([for a in var.eks_viewer_principal_arns : can(regex("^arn:aws:iam::[0-9]{12}:(user|role)/.+$", a))])
-    error_message = "IAM 사용자나 역할의 ARN만 쓸 수 있다(arn:aws:iam::<계정 번호>:user/<이름>)."
+    condition     = alltrue([for a in var.eks_viewer_principal_arns : can(regex("^arn:aws:iam::[0-9]{12}:(user|role)/.+$", a))]) && length(distinct(var.eks_viewer_principal_arns)) == length(var.eks_viewer_principal_arns)
+    error_message = "IAM 사용자나 역할의 ARN만 쓸 수 있다(arn:aws:iam::<계정 번호>:user/<이름>). 같은 ARN을 두 번 넣지 않는다."
   }
 }
 

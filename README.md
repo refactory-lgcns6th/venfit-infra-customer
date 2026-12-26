@@ -139,14 +139,14 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 클러스터를 만든 사람은 관리자다. 다른 팀원에게는 `observability` 네임스페이스의 port-forward만 연다. 비밀 값, 로그, `exec`, 다른 네임스페이스는 볼 수 없다.
 
 인프라 담당이 할 일
-1. 팀원의 IAM 사용자 ARN을 `eks_viewer_principal_arns`에, 공인 IP를 `eks_public_endpoint_cidrs`에 넣고 apply한다. ARN에는 계정 번호가 있으니 실제 tfvars에만 쓴다. Actions로 apply하면 Secret `EKS_VIEWER_PRINCIPAL_ARNS`에도 같은 목록을 넣는다(비어 있으면 있던 접근 항목이 지워진다).
+1. 팀원의 IAM 사용자 ARN을 `eks_viewer_principal_arns`에, 공인 IP를 `eks_public_endpoint_cidrs`에 넣고, 그 tfvars가 있는 PC에서 `make precheck-apply`로 apply한다. ARN에는 계정 번호가 있으니 실제 tfvars에만 쓴다. Actions의 Run workflow는 tfvars를 읽지 않아, 그쪽으로 apply하면 접근 항목이 지워지고 API 주소가 모든 IP에 열린다.
    - apply하는 사람 자신의 ARN은 넣지 않는다. 이미 관리자로 등록돼 있어 apply가 실패한다.
 2. 팀원의 IAM 사용자에 `eks:DescribeCluster`를 준다. `update-kubeconfig`가 이 권한만 쓴다.
    ```json
    {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "eks:DescribeCluster",
      "Resource": "arn:aws:eks:ap-northeast-2:<계정 번호>:cluster/venfit-customer-a"}]}
    ```
-3. 화면 계정을 알려 준다. 팀원은 비밀 값을 읽을 수 없다. 공용 관리자 비밀번호를 나누지 말고 화면마다 보기 전용 계정을 만든다.
+3. 화면 계정을 알려 준다. 팀원은 비밀 값을 읽을 수 없다. 공용 관리자 비밀번호를 나누지 말고 화면마다 보기 전용 계정을 만든다. Grafana는 영구 저장이 없어, 화면에서 만든 계정이 파드가 다시 뜰 때(노드가 꺼지는 매일 저녁 포함) 사라진다. 오래 쓰려면 계정을 자동으로 만드는 방법을 따로 정해야 한다.
 
 팀원이 할 일
 1. 자기 IAM 사용자 ARN(`aws sts get-caller-identity`)과 공인 IP(https://checkip.amazonaws.com)를 인프라 담당에게 알린다. 공개 채널에는 올리지 않는다. IP가 바뀌면 다시 알린다.
