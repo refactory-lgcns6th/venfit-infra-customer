@@ -49,7 +49,10 @@
 ```groovy
 pipeline {
   agent none
-  options { skipDefaultCheckout() }
+  options {
+    skipDefaultCheckout()
+    disableConcurrentBuilds()         // 앞 빌드가 늦게 끝나 배포 PR을 옛 다이제스트로 덮어쓰지 않게 한다
+  }
   environment {
     // ECR_REGISTRY, SBOM_BUCKET은 Jenkins 전역 환경 변수로 들어 있다(eks_addons.tf). 계정 번호를 공개 레포에 적지 않는다
     REGION = 'ap-northeast-2'
@@ -109,21 +112,19 @@ pipeline {
         container('aws') {              // SBOM은 다이제스트 이름으로 보관(주 1회 재검사가 읽는다)
           sh 'aws s3 cp sbom.cdx.json "s3://$SBOM_BUCKET/$APP/${DIGEST#sha256:}.cdx.json"'
         }
-        stash name: 'digest', includes: 'digest.txt'
         archiveArtifacts artifacts: 'digest.txt'
       }
     }
     stage('배포 기록') {
       agent any                         // 기본 에이전트(AWS 권한 없음). 빌드·푸시 파드는 라벨 없는 단계를 받지 않는다
       steps {
-        unstash 'digest'
         // venfit-deploy에 다이제스트를 바꾸는 PR을 올린다. 사람이 병합하면 Argo CD가 그 다이제스트로 배포한다.
         // 이미지는 이미 ECR에 있으므로, 여기서 실패하면 빌드를 '불안정'으로만 남기고 사람이 digest.txt로 PR을 연다.
         catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
           withCredentials([usernamePassword(credentialsId: 'github-deploy', usernameVariable: 'GH_APP', passwordVariable: 'GH_TOKEN')]) {
             sh '''
               git clone --depth 1 https://github.com/refactory-lgcns6th/venfit-deploy.git deploy
-              bash deploy/scripts/open_image_pr.sh "$APP" "$(cat digest.txt)"
+              bash deploy/scripts/open_image_pr.sh "$APP" "$DIGEST"
             '''
           }
         }
