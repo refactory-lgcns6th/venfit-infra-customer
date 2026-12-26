@@ -2,7 +2,7 @@
 # ALB 컨트롤러, External Secrets, EBS CSI(+gp3 StorageClass), Argo CD, Jenkins
 # 순서: 1) install_k8s_addons = false 로 apply (클러스터 생성)
 #       2) true 로 바꿔 다시 apply (Helm 설치)
-# OTel Collector·Phoenix 같은 관측 도구는 앱 배포 설정과 함께 둔다.
+# Fluent Bit·Elasticsearch·Grafana·Phoenix 같은 관측 도구는 앱 배포 설정과 함께 둔다.
 resource "helm_release" "alb_controller" {
   count      = var.install_k8s_addons ? 1 : 0
   name       = "aws-load-balancer-controller"

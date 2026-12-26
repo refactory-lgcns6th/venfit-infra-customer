@@ -1,5 +1,5 @@
 # 사내 벤핏 EKS: 웹(React), 백엔드(Spring Boot), 에이전트 서비스(LangGraph),
-# 이벤트 처리기, 스케줄러, 미러링 작업, 관측(OTel·Phoenix)
+# 이벤트 처리기, 스케줄러, 미러링 작업, 관측(Fluent Bit·Elasticsearch·Kibana·Grafana·Phoenix)
 locals {
   # EKS 기본 Corefile에 hosts 블록만 더한 것(ready 플러그인은 상태 확인에 꼭 있어야 한다).
   # EKS 버전을 올릴 때는 새 클러스터의 기본값과 견준다: kubectl -n kube-system get cm coredns -o jsonpath='{.data.Corefile}'
