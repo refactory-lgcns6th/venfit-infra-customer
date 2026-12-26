@@ -165,7 +165,7 @@ else
     else
       case "$act" in
         iam:CreateRole|iam:PassRole|iam:CreateOpenIDConnectProvider|scheduler:CreateSchedule)
-          check "권한 ${act}: ${dec}. bootstrap은 create_github_roles=false, 본체는 enable_work_hours_schedule=false로 둔다(README)." ;;
+          check "권한 ${act}: ${dec}. 스케줄 역할을 못 만들면 enable_work_hours_schedule=false로 둔다(README)." ;;
         *) bad "권한 ${act}: ${dec}" ;;
       esac
     fi

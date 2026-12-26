@@ -40,10 +40,9 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 
 ## 3. 1/12(화): 본 배포
 
-- ☐ `cp envs/edu.tfvars.example envs/edu.tfvars`, TODO 칸 채우기.
-- ☐ `AWS_PROFILE=bootcamp make precheck-bootstrap ENV=edu` (GitHub 역할도 만든다. 권한이 없으면 README 2번의 `create_github_roles=false`).
-- ☐ (사람) GitHub 레포 Secret: `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `BUDGET_EMAILS`, Environment `customer`의 Secret `AWS_APPLY_ROLE_ARN`. 그다음 레포 변수: `AWS_REGION`, `AWS_CONNECTED=true`.
-- ☐ `AWS_PROFILE=bootcamp make precheck-apply ENV=edu` (또는 main에서 Actions → terraform → Run workflow).
+- ☐ `cp envs/edu.tfvars.example envs/edu.tfvars`, TODO 칸 채우기. 이 파일은 apply하는 PC 한 대에만 두고 커밋하지 않는다.
+- ☐ `AWS_PROFILE=bootcamp make precheck-bootstrap ENV=edu` (state 버킷만 만든다).
+- ☐ `AWS_PROFILE=bootcamp make precheck-apply ENV=edu`. 본 배포 기간의 apply는 모두 이 PC에서 이 명령으로 한다(Actions에는 apply가 없다). 필수 값이 비어 있으면 plan 전에 멈춘다.
 - ☐ `AWS_PROFILE=bootcamp make precheck-demo-tls ENV=edu` → 나온 공개 인증서를 venfit-deploy `apps/backend/venfit-demo-ca.crt`에 넣는 PR.
 - ☐ `terraform output ha_status`: NAT 3개, Aurora 인스턴스 영역 a·b·c, 노드 SPOT 6대, 노드 서브넷 3개.
 - ☐ (사람) Billing 콘솔 → 비용 할당 태그에서 `Component` 활성화(첫 apply 직후).
@@ -70,13 +69,14 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 
 README "1/15 주차 전환"을 따른다. 인스턴스를 더하려면 Aurora가 켜져 있어야 해서 16시에 한다.
 
-- ☐ (낮) `envs/edu.tfvars`에서 `phase = 2`로 바꾸는 PR을 올리고 plan을 본다. 더해짐: Aurora reader c, NAT·EIP·라우팅 b·c. replace·destroy가 0이어야 한다.
-- ☐ (사람, 16시) main에서 Run workflow로 apply한다.
+- ☐ (낮) apply하는 PC에서 최신 main을 받고 PC의 공인 IP가 `eks_public_endpoint_cidrs`에 있는지 본다.
+- ☐ (낮) `envs/edu.tfvars`를 `phase = 2`로 바꾸고 `AWS_PROFILE=bootcamp make precheck-apply ENV=edu`로 plan을 본 뒤 apply 질문에는 `no`를 넣는다. 더해짐: Aurora reader c, NAT·EIP·라우팅 b·c. replace·destroy가 0이어야 한다.
+- ☐ (사람, 16시) 같은 명령을 다시 돌려 plan을 확인하고 `yes`로 apply한다.
 - ☐ 복제본이 `available`이 될 때까지 기다린다(Aurora 3개).
 - ☐ NAT 3개를 확인하고, b·c 프라이빗 라우팅 테이블이 각자 NAT를 가리키는지 본다.
 - ☐ 온디맨드 노드 6대를 확인한다. 바로 보려면 사람이 ASG 대수를 옮기고, 아니면 1/18(월) 08:50에 본다.
 - ☐ 18시: 노드 0대, Aurora·시연 EC2가 중지됐는지 본다.
-- ☐ 문제가 있으면 `phase = 1`로 되돌린다(평일 근무시간 안에, 클러스터가 켜져 있을 때).
+- ☐ 문제가 있으면 `envs/edu.tfvars`를 `phase = 1`로 되돌리고 같은 명령으로 apply한다(평일 근무시간 안에, 클러스터가 켜져 있을 때).
 
 ## 7. 1/23(토): 정리
 

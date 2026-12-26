@@ -2,9 +2,9 @@
 #   cd bootstrap && terraform init && terraform apply -var aws_profile=bootcamp
 # 만드는 것
 #   1) Terraform state 버킷 (S3 잠금 파일 사용, DynamoDB 필요 없음)
-#   2) GitHub OIDC 공급자 + 역할 2개: plan(읽기 전용, PR) / apply(main 병합 후, Environment 승인)
-# 부캠 IAM 계정에 IAM 역할·OIDC 공급자를 만들 권한이 없으면 create_github_roles = false 로
-# state 버킷만 만든다. 그때 CI는 fmt·validate만 쓰고 apply는 노트북에서 한다.
+#   2) (기본은 만들지 않음) GitHub OIDC 공급자 + 역할 2개: plan(읽기 전용) / apply(관리자)
+# Actions는 AWS에 접속하지 않고 apply는 PC에서만 한다(.github/workflows/terraform.yml 머리 주석).
+# 쓰지 않는 관리자 역할을 남기지 않게 create_github_roles 기본값은 false다.
 terraform {
   required_version = ">= 1.10.0"
   required_providers {
@@ -57,9 +57,9 @@ variable "name" {
 }
 
 variable "create_github_roles" {
-  description = "IAM 권한이 없으면 false (state 버킷만 만듦)"
+  description = "GitHub Actions용 역할. 지금은 쓰지 않아 기본 false (state 버킷만 만듦)"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "create_oidc_provider" {
@@ -227,11 +227,11 @@ output "state_bucket" {
 }
 
 output "plan_role_arn" {
-  description = "GitHub Secret AWS_PLAN_ROLE_ARN 에 넣는다"
+  description = "plan 역할 ARN(create_github_roles = true일 때만)"
   value       = try(aws_iam_role.plan[0].arn, "")
 }
 
 output "apply_role_arn" {
-  description = "GitHub Environment Secret AWS_APPLY_ROLE_ARN 에 넣는다"
+  description = "apply 역할 ARN(create_github_roles = true일 때만)"
   value       = try(aws_iam_role.apply[0].arn, "")
 }
