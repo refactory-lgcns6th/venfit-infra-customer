@@ -163,6 +163,17 @@ variable "eks_public_endpoint_cidrs" {
   default     = ["0.0.0.0/0"]
 }
 
+variable "eks_viewer_principal_arns" {
+  description = "관측 화면(Grafana·Kibana·Phoenix)을 볼 팀원의 IAM 사용자·역할 ARN. 쿠버네티스 그룹 venfit-observability-viewers에만 넣는다(권한은 venfit-deploy). 계정 번호가 있으니 커밋하지 않는다"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for a in var.eks_viewer_principal_arns : can(regex("^arn:aws:iam::[0-9]{12}:(user|role)/.+$", a))])
+    error_message = "IAM 사용자나 역할의 ARN만 쓸 수 있다(arn:aws:iam::<계정 번호>:user/<이름>)."
+  }
+}
+
 variable "node_instance_types" {
   description = "Spot 노드 그룹 인스턴스 종류. Spot 확보를 위해 같은 크기 두 종류를 둔다"
   type        = list(string)

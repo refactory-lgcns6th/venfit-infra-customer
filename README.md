@@ -60,7 +60,7 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 ```
 
 - 모든 스크립트는 시작할 때 프로필과 계정 ID를 보여 주고 "이 계정이 맞습니까?"를 묻는다. `DRY_RUN=1`을 붙이면 실행할 명령만 출력한다(AWS 접속 없음).
-- 교육용 계정에서 GitHub Actions로 plan·apply 하려면 GitHub에 값을 넣는다. 이 레포는 공개라 로그를 누구나 볼 수 있다. 메일과 계정 번호가 들어 있는 값은 Variable이 아니라 Secret에 넣는다. 레포 Secret `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `BUDGET_EMAILS`, Environment `customer`의 Secret `AWS_APPLY_ROLE_ARN`, 레포 변수 `AWS_REGION`, `AWS_CONNECTED=true`(plan·apply를 켜는 값. Secret을 모두 넣은 뒤 마지막에 넣는다). IAM 역할을 만들 수 없는 계정이면 bootstrap은 `-var create_github_roles=false`, 본체는 `enable_work_hours_schedule = false`(아래 "운영 시간").
+- 교육용 계정에서 GitHub Actions로 plan·apply 하려면 GitHub에 값을 넣는다. 이 레포는 공개라 로그를 누구나 볼 수 있다. 메일과 계정 번호가 들어 있는 값은 Variable이 아니라 Secret에 넣는다. 레포 Secret `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `BUDGET_EMAILS`, `EKS_VIEWER_PRINCIPAL_ARNS`(아래 "관측 화면 보기"), Environment `customer`의 Secret `AWS_APPLY_ROLE_ARN`, 레포 변수 `AWS_REGION`, `AWS_CONNECTED=true`(plan·apply를 켜는 값. Secret을 모두 넣은 뒤 마지막에 넣는다). IAM 역할을 만들 수 없는 계정이면 bootstrap은 `-var create_github_roles=false`, 본체는 `enable_work_hours_schedule = false`(아래 "운영 시간").
 - apply 뒤에 사람이 할 일:
   - Billing 콘솔에서 비용 할당 태그 `Component`를 활성화한다(아래 "비용").
   - 비밀 값 넣기(콘솔이나 CLI): `venfit-customer-a/erp`(시연이면 아래 "벤핏(BE) 연결 값"), `central`, `web-search`, `slack`
@@ -133,6 +133,29 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
   kubectl -n cicd port-forward svc/jenkins 8081:8080
   ```
 - Jenkinsfile, Argo CD 로그인·앱 등록은 이 레포 범위 밖이다.
+
+### 관측 화면 보기 (Grafana·Kibana·Phoenix, 팀원)
+
+클러스터를 만든 사람은 관리자다. 다른 팀원에게는 `observability` 네임스페이스의 port-forward만 연다. 비밀 값, 로그, `exec`, 다른 네임스페이스는 볼 수 없다.
+
+인프라 담당이 할 일
+1. 팀원의 IAM 사용자 ARN을 `eks_viewer_principal_arns`에, 공인 IP를 `eks_public_endpoint_cidrs`에 넣고 apply한다. ARN에는 계정 번호가 있으니 실제 tfvars에만 쓴다. Actions로 apply하면 Secret `EKS_VIEWER_PRINCIPAL_ARNS`에도 같은 목록을 넣는다(비어 있으면 있던 접근 항목이 지워진다).
+   - apply하는 사람 자신의 ARN은 넣지 않는다. 이미 관리자로 등록돼 있어 apply가 실패한다.
+2. 팀원의 IAM 사용자에 `eks:DescribeCluster`를 준다. `update-kubeconfig`가 이 권한만 쓴다.
+   ```json
+   {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "eks:DescribeCluster",
+     "Resource": "arn:aws:eks:ap-northeast-2:<계정 번호>:cluster/venfit-customer-a"}]}
+   ```
+3. 화면 계정을 알려 준다. 팀원은 비밀 값을 읽을 수 없다. 공용 관리자 비밀번호를 나누지 말고 화면마다 보기 전용 계정을 만든다.
+
+팀원이 할 일
+1. 자기 IAM 사용자 ARN(`aws sts get-caller-identity`)과 공인 IP(https://checkip.amazonaws.com)를 인프라 담당에게 알린다. 공개 채널에는 올리지 않는다. IP가 바뀌면 다시 알린다.
+2. 접속 설정을 받고 화면을 연다(평일 09~18시, 노드가 켜져 있을 때).
+   ```
+   aws eks update-kubeconfig --name venfit-customer-a --region ap-northeast-2
+   kubectl -n observability port-forward svc/grafana 3000:80
+   ```
+   Kibana와 Phoenix 명령은 venfit-deploy README에 있다.
 
 ## LLM (Bedrock, 아키텍처 v2.0)
 

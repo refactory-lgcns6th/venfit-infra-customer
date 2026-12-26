@@ -11,6 +11,9 @@ budget_emails = ["TODO(사람)"]
 # TODO(사람): kubectl로 접속할 내 공인 IP/32. https://checkip.amazonaws.com 에서 본다
 eks_public_endpoint_cidrs = ["TODO(사람)/32"]
 
+# 관측 화면(Grafana·Kibana·Phoenix)을 볼 팀원의 IAM ARN. 계정 번호가 있어 실제 tfvars에만 쓴다(README "관측 화면 보기")
+# eks_viewer_principal_arns = ["arn:aws:iam::<계정 번호>:user/<이름>"]
+
 budget_limit_usd = 20 # 사전 점검(개인 계정). 50·80·100% 알림
 
 # 20_apply.sh가 1차는 false, 2차는 true로 덮어쓴다. 이후 plan·destroy를 위해 true로 둔다

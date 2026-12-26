@@ -51,6 +51,15 @@ module "eks" {
   enable_cluster_creator_admin_permissions = true
   enable_irsa                              = true
 
+  # 관측 화면을 볼 팀원: 쿠버네티스 그룹에만 넣고 AWS 관리형 접근 정책은 붙이지 않는다.
+  # 그룹의 권한은 venfit-deploy platform/overlays/customer-a/observability-viewers.yaml(observability의 port-forward만)
+  access_entries = {
+    for arn in var.eks_viewer_principal_arns : arn => {
+      principal_arn     = arn
+      kubernetes_groups = ["venfit-observability-viewers"]
+    }
+  }
+
   cluster_addons = {
     # 시연 Keycloak 이름을 시연 EC2 주소로 풀어 준다. 애드온 설정값(corefile)에 두어야 노드가 다시 뜨거나
     # 애드온을 올려도 남는다. coredns ConfigMap을 직접 고치면 다음 업데이트(OVERWRITE)에서 기본값으로 돌아간다.
