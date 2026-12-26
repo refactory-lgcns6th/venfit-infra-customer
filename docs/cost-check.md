@@ -48,28 +48,40 @@
 - 노드마다(DaemonSet): VPC CNI, kube-proxy, EBS CSI 노드, Fluent Bit, Falco, EKS Pod Identity 에이전트
 - 클러스터에 하나씩: CoreDNS 2개, ALB 컨트롤러 2개, External Secrets, Argo CD(6개 남짓), Argo Rollouts, ECK 오퍼레이터, Elasticsearch 3개(2Gi씩), Kibana(1Gi), Jenkins 컨트롤러, Grafana, Trivy Operator, (빌드 중) Jenkins 에이전트 1개
 
-### 메모리 요청 합계 (작업 지시 v10: Neo4j 3개를 더한 뒤)
+### 메모리·CPU 요청 합계 (업무 앱까지, 12/26)
 
-노드 한 대가 파드에 내줄 수 있는 메모리는 7,078 MiB, CPU는 1,930m이다(12/21 실측 `allocatable`, t3.large. t3a.large도 같은 8 GiB). 요청값은 설치하는 차트를 렌더해 모았다(12/22).
+노드 한 대가 파드에 내줄 수 있는 메모리는 7,078 MiB, CPU는 1,930m이다(12/21 실측 `allocatable`, t3.large. t3a.large도 같은 8 GiB). 요청값은 설치하는 차트와 venfit-deploy의 설정을 렌더해 모았다(12/22, 업무 앱과 CPU는 12/26). kube-proxy와 CoreDNS는 EKS 애드온 기본값으로 알려진 값이라 1/12에 `kubectl describe nodes`로 확인한다.
 
-| 파드 | 요청(MiB) | 개수 | 합계(MiB) | 영역 하나(MiB) |
-|---|---|---|---|---|
-| DaemonSet: Falco 512 + EBS CSI 노드 120 | 632 | 6 | 3,792 | 1,264 |
-| Elasticsearch | 2,048 | 3 | 6,144 | 2,048 |
-| **Neo4j**(한도 3,072) | 2,048 | 3 | 6,144 | 2,048 |
-| Kibana | 1,024 | 1 | 1,024 | 영역 하나에만 |
-| Valkey | 512 | 1 | 512 | 영역 하나에만 |
-| EBS CSI 컨트롤러 240 × 2, CoreDNS 70 × 2, Jenkins 256, ECK 150, Argo Rollouts 128 | | | 1,154 | 나뉨 |
-| **합계** | | | **18,770** | **5,360** + 나뉘는 몫(다 몰려도 2,690) |
-| 담을 수 있는 양 | 7,078 | 6 | 42,468 | 14,156 |
-| 남는 양(업무 앱·빌드 파드) | | | **23,698** | 6,106 이상 |
+| 파드 | 개수 | 메모리 합계(MiB) | CPU 합계(m) |
+|---|---|---|---|
+| DaemonSet: Falco 512·100m, EBS CSI 노드 120·30m, VPC CNI 50m, kube-proxy 100m | 6 | 3,792 | 1,680 |
+| Elasticsearch 2,048·250m | 3 | 6,144 | 750 |
+| Neo4j 2,048·250m(메모리 한도 3,072) | 3 | 6,144 | 750 |
+| Kibana 1,024·100m | 1 | 1,024 | 100 |
+| Valkey 512·50m | 1 | 512 | 50 |
+| EBS CSI 컨트롤러 240·50m × 2, CoreDNS 70·100m × 2, Jenkins 256·50m, ECK 150·100m, Argo Rollouts 128·50m | | 1,154 | 500 |
+| **업무 앱**: 백엔드 256·100m × 2, 에이전트 256·100m × 2, 프런트엔드 64·50m × 2, ERP 어댑터 256·100m | | 1,408 | 600 |
+| **동기화 작업**(도는 동안만): 업체 256·100m, 그래프 256·50m | | 512 | 150 |
+| **Phoenix** 512·100m | 1 | 512 | 100 |
+| **합계** | | **21,202** | **4,680** |
+| 담을 수 있는 양(6대) | | 42,468 | 11,580 |
+| 남는 양 | | **21,266** | **6,900** |
 
-- 들어간다. 노드 한 대에 Elasticsearch와 Neo4j가 함께 떠도 632 + 2,048 + 2,048 = 4,728 MiB로 2,350 MiB가 남는다. Neo4j가 한도(3 GiB)까지 써도 1,326 MiB가 남는다.
-- 영역 하나가 멈추면 그 영역의 Elasticsearch·Neo4j는 다른 영역으로 옮기지 않고 기다린다(`DoNotSchedule`). 남은 2개가 계속 답한다.
+- **업무 앱까지 넣어도 6대에 들어간다.** 메모리는 절반, CPU는 약 40%를 쓴다.
+- **영역 하나가 멈춰도 4대에 들어간다.** 멈춘 영역의 Elasticsearch·Neo4j는 옮기지 않고 기다리므로(`DoNotSchedule`) 필요한 양은 15,842 MiB, 3,620m이다. 4대는 28,312 MiB, 7,720m을 담는다. 그래도 모자라면 PriorityClass `venfit-platform` 파드가 먼저 밀려난다.
+- 노드 한 대에 Elasticsearch와 Neo4j가 함께 떠도 632 + 2,048 + 2,048 = 4,728 MiB로 2,350 MiB가 남는다. Neo4j가 한도(3 GiB)까지 써도 1,326 MiB가 남는다.
+- 새 판을 배포하는 동안에는 더 쓴다. 백엔드·프런트엔드는 1개씩, 에이전트는 2개와 평가 작업 1개가 더 뜬다. 셋이 겹치면 1,088 MiB, 450m이 더해진다.
+- 크롤러와 이벤트 처리·스케줄러는 배포 설정이 없어 넣지 않았다.
 - **요청값이 0인 도구가 많다**: Argo CD, Grafana, Fluent Bit, Trivy Operator, External Secrets, ALB 컨트롤러. 실제로는 메모리를 쓰므로 위 여유가 그만큼 준다. 1/12 주에 `kubectl top nodes`로 잰다.
-- 업무 앱(웹·백엔드, 에이전트, ERP 어댑터 등)은 아직 배포 설정이 없어 넣지 않았다.
 
-영역 하나가 멈추면 남은 4대가 이 전부와 업무 파드를 받아야 한다. 모자라면 PriorityClass `venfit-platform` 파드가 먼저 밀려난다.
+### 빌드 파드는 CPU 때문에 못 뜰 수 있다
+
+빌드 파드(`venfit-build`)는 노드 **한 대**에 2,560 MiB, 1,412m이 비어 있어야 뜬다(buildkit 500m, Trivy 200m, Semgrep 200m, Jenkins 연결용 `jnlp` 512m·512 MiB). 메모리는 되지만 CPU가 문제다.
+
+- DaemonSet이 280m을 쓰므로 빌드 파드가 뜰 노드에는 다른 파드가 238m까지만 있어야 한다.
+- Elasticsearch와 Neo4j(250m씩)가 영역 안에서 서로 다른 노드에 뜨면 **6대 모두 이 조건을 넘어 빌드가 `Pending`으로 남는다.** 같은 노드에 뜨더라도 업무 앱이 고르게 퍼지면 자리가 없을 수 있다.
+- 줄일 곳: `jnlp`의 512m은 차트 기본값이다. 연결만 맡으므로 `eks_addons.tf`의 `agent.resources`에서 낮출 수 있다. 아직 바꾸지 않았다.
+- 푸시 파드(`venfit-push`)는 768 MiB, 662m이라 자리를 찾기 쉽다.
 
 ## 실측 (12/19~12/21 사전 점검, 2026-12-22 Cost Explorer 조회)
 
