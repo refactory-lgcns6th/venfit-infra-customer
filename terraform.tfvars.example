@@ -1,0 +1,46 @@
+# 모든 변수 예시. 실제로는 환경별 envs/precheck.tfvars, envs/edu.tfvars 를 쓴다(예시를 복사, 커밋하지 않음)
+aws_profile   = "bootcamp"
+budget_emails = ["you@example.com"]
+
+# kubectl 접속 허용 IP (필수, 팀 IP만)
+eks_public_endpoint_cidrs = ["203.0.113.10/32"]
+# 관측 화면을 볼 팀원의 IAM ARN (README "관측 화면 보기")
+# eks_viewer_principal_arns = ["arn:aws:iam::<계정 번호>:user/<이름>"]
+
+# 필수. ALB 컨트롤러, External Secrets, EBS CSI, Argo CD, Jenkins. 처음 만들 때 1차만 false (20_apply.sh가 정한다)
+install_k8s_addons = true
+
+# 필수. 운영 주차 1 | 2 (phase.tf)
+phase = 1
+
+# 노드 대수: Spot·온디맨드 그룹이 따로 있다. 1/12~1/15는 Spot 6. 1/15(금) 18:00 노드가 0대가 된 뒤 옮겨 apply (README)
+# node_spot_count      = 0
+# node_on_demand_count = 6
+
+# 3개 영역 이중화는 기본으로 켜져 있다(노드 6대, NAT 3개, Aurora 3개). 비용을 줄일 때만 끈다
+# nat_per_az   = false
+# db_reader_count = 0   # Aurora writer 하나만
+
+# 평일 근무시간 스케줄을 끌 때 (IAM 역할을 만들 수 없는 계정 등)
+# enable_work_hours_schedule = false
+
+# 온프레미스 연결. 실제 고객사 장비가 있으면 IP를 넣고 시연용 온프레미스를 끈다
+# customer_gateway_ip = "203.0.113.10"
+# enable_demo_onprem  = false
+
+# 시연 ERP 이미지(비우면 venfit-mock-erp에서 빌드). 바꾸면 시연 EC2를 새로 만든다
+# demo_erp_images = { dodam = "", vdf = "" }
+# 시연 ERP 버전(venfit-mock-erp 커밋). 바꾸면 시연 EC2를 새로 만든다
+# demo_erp_git_ref = "00cc893a07bcb27aaaf63f61097dc026c8bf85b8"
+
+# 에이전트가 부를 Bedrock 모델
+# bedrock_inference_mode     = "global"                         # 국내 처리가 필요하면 "regional"(서울 리전 안 호출을 지원하는 모델만, README)
+# bedrock_model_ids          = ["anthropic.claude-haiku-5-5"]   # LLM은 Haiku 5.5만(2026-12-23)
+# bedrock_embedding_model_id = "amazon.titan-embed-text-v2:0"   # 중앙과 같은 모델·차원(1024)
+# bedrock_fallback_model_ids = ["openai.gpt-6-luna"]            # 장애 때 쓸 대체 모델(미리 검증한 것만)
+
+
+# 비용
+# enable_budget      = false # 예산을 만들 수 없는 계정(조직에 속한 교육용 계정)
+# budget_limit_usd   = 270   # 신청서 v21 227.58 USD
+# log_retention_days = 30

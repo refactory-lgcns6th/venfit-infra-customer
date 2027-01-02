@@ -1,0 +1,42 @@
+# 본 배포(1/12, 교육용 계정 = 고객사 A). 복사해서 envs/edu.tfvars 로 쓴다(커밋하지 않음).
+#   cp envs/edu.tfvars.example envs/edu.tfvars
+
+# TODO(사람): 교육용 계정 IAM 사용자 프로필 이름(aws configure --profile bootcamp)
+aws_profile = "TODO(사람)"
+
+# 교육용 계정은 조직의 관리 계정만 예산을 만들 수 있다(2026-12-29 확인). 켜면 apply가 실패한다.
+# 예산을 쓸 수 있게 되면 true로 바꾸고 budget_emails에 받을 메일을 넣는다
+enable_budget = false
+# budget_emails    = ["<받을 메일>"]
+# budget_limit_usd = 270 # 신청서 v21 227.58 USD. 50·80·100% 알림
+
+# TODO(사람): kubectl 접속을 허용할 팀 공인 IP 목록(각 /32). https://checkip.amazonaws.com
+eks_public_endpoint_cidrs = ["TODO(사람)/32"]
+
+# 관측 화면(Grafana·Kibana·Phoenix)을 볼 팀원의 IAM ARN. 계정 번호가 있어 실제 tfvars에만 쓴다(README "관측 화면 보기")
+# eks_viewer_principal_arns = ["arn:aws:iam::<계정 번호>:user/<이름>"]
+
+install_k8s_addons = true
+
+# 주차(phase.tf). 1/12~1/15는 1(Spot 6대, NAT 1개, Aurora 2개).
+# 1/15(금) 16시에 2로 바꿔 apply(온디맨드 6대, NAT 3개, Aurora 3개). README "1/15 주차 전환"
+phase = 1
+
+# 시연·리허설 날 늦게 끄기(그 날 전에 apply). 신청서 연장 합계 18시간
+# work_hours_late_stops = { "2027-01-21" = "20:00" }
+
+# 교육용 계정에서 IAM 역할·탐지기를 만들 수 없으면 끈다(00_preflight.sh, docs/required-permissions.md)
+# enable_work_hours_schedule = false
+
+# GuardDuty는 기본 꺼짐. 켜려면 true(계정에 탐지기가 이미 있으면 켜지 않는다)
+# enable_guardduty = true
+
+# 알림(alerts.tf, Argo CD). 주소는 비밀이라 이 예시가 아닌 실제 tfvars에만 쓴다
+# aws_alert_slack_webhook_url  = "https://hooks.slack.com/services/..."
+# guardduty_alert_min_severity = 7
+# argocd_slack_channel         = "<채널 이름>"
+
+# 1/23 지우기 직전에만 바꾼다(PR -> apply -> 90_destroy.sh)
+# db_deletion_protection = false
+# (보관소 잠금은 기본 governance. compliance로 바꾸면 1/23에 보관소를 못 지운다: README "지우기")
+# force_destroy_data     = true
