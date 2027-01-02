@@ -15,7 +15,7 @@
 |---|---|---|
 | `network.tf` | VPC: 가용 영역 a·b·c마다 퍼블릭(NAT, 영역마다 1개), 프라이빗(EKS 노드·내부 ALB), DB 서브넷, 모두 9개. S3 게이트웨이 엔드포인트, 가상 프라이빗 게이트웨이, VPC 흐름 로그 | 유료 인터페이스 엔드포인트 없음 |
 | `security.tf` | CloudTrail(S3 + CloudWatch Logs), GuardDuty, AWS Backup(Aurora 클러스터, 보관소 잠금) | 항목별 `enable_*`(기본 true, `enable_guardduty`만 false) |
-| `alerts.tf` | GuardDuty 탐지(심각도 7 이상)·Backup 실패 → EventBridge API 대상 → Slack 수신 웹훅 | `aws_alert_slack_webhook_url`(tfvars에만, 비우면 안 만듦) |
+| `alerts.tf` | GuardDuty 탐지(심각도 7 이상)·Backup 실패·CloudTrail 보안 경보 4개 → EventBridge API 대상 → Slack 수신 웹훅 | `aws_alert_slack_webhook_url`(tfvars에만, 비우면 안 만듦) |
 | `vpn.tf` | 고객 게이트웨이, Site-to-Site VPN(정적 경로), 터널 정보 비밀 값 | `enable_vpn`(기본 true) |
 | `demo_onprem.tf` | 시연용 온프레미스: VPC, EIP, EC2 t3.medium(strongSwan + ERP 2종 + Keycloak + 메일 서버), 시연용 비밀 값. 팀원은 SSM 포트 포워딩으로 접속 | `enable_demo_onprem`(기본 true) |
 | `web_tls.tf` | 벤핏 화면(내부 ALB) HTTPS 443용 시연 인증서(자체 서명, ACM) | ALB는 웹 앱 Ingress가 만든다 |
@@ -204,8 +204,12 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 - CloudTrail, 흐름 로그, Backup은 서비스용 IAM 역할을 만든다. 역할을 만들 수 없는 계정이면 해당 `enable_*`를 `false`로 둔다.
 - 계정에 탐지기나 조직 트레일이 이미 있으면 GuardDuty는 끄고, CloudTrail은 중복 비용(두 번째 트레일의 관리 이벤트는 유료)을 확인한다.
 - AWS 이벤트 알림: GuardDuty 탐지(`guardduty_alert_min_severity`, 기본 7 = 높음 이상)와 Backup 작업 실패·중단·만료를 EventBridge가 Slack 수신 웹훅으로 바로 보낸다(`alerts.tf`, Lambda·SNS 없음). 웹훅 주소는 `envs/<환경>.tfvars`의 `aws_alert_slack_webhook_url`에만 둔다.
+- CloudTrail 보안 경보: CloudTrail 로그 그룹에서 아래 4가지를 5분 단위로 찾아 CloudWatch 경보를 울리고, 같은 웹훅으로 보낸다(`alerts.tf`). 기록이 로그 그룹에 들어온 뒤라 실제 일보다 몇 분 늦다. Slack에는 무슨 일인지만 가고, 누가 했는지는 로그 그룹에서 본다. 요금은 많아야 월 1.6 USD(지표 4개, 경보 4개)다.
+  - `root` 루트 계정 사용, `iam` IAM 권한·사용자·키 변경, `audit` 감사 기록·탐지·백업 보호 해제 시도, `login` 콘솔 로그인 5분 안에 3번 이상 실패
+  - Terraform apply·destroy는 IAM을 바꾸므로 `iam`이 울리는 것이 정상이다.
+- Falco 경보: 경고 등급 이상을 venfit-deploy의 Falcosidekick이 비밀 값 `slack`(JSON 키 `webhook-url`)의 주소로 보낸다.
 - 배포 알림: Argo CD 알림 컨트롤러가 배포 완료·동기화 실패·Degraded를 Slack 채널 `argocd_slack_channel`로 보낸다. 봇 토큰(`chat:write`)은 비밀 값 `slack-deploy`의 JSON 키 `slack-token`, venfit-deploy가 `argocd` 네임스페이스로 가져온다.
-- 앱 경보(오류율 등)는 Grafana가 비밀 값 `slack`으로 보낸다(venfit-deploy).
+- 앱 경보(오류율 등)는 아직 없다. Grafana 경보 규칙을 만들 때 비밀 값 `slack`을 같이 쓴다(venfit-deploy).
 - 하지 않는 것: Network Firewall, WAF(입구가 내부 ALB), SIEM.
 
 보존 기간 (요구사항 NFR-RET-001·ISO-001의 가정값):

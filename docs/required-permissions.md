@@ -63,6 +63,7 @@
 - GuardDuty: `guardduty:CreateDetector`, `GetDetector`, `UpdateDetector`, `DeleteDetector`, `TagResource`(`security.tf`)
 - Bedrock: `bedrock:CreateInferenceProfile`, `GetInferenceProfile`, `DeleteInferenceProfile`, `TagResource`, `ListTagsForResource`(`bedrock.tf`)
 - EventBridge 규칙·API 대상·연결(`alerts.tf`): 사전 점검은 Slack 웹훅을 비워 만들지 않았다. 켜면 `events:PutRule`, `PutTargets`, `CreateApiDestination`, `CreateConnection`과 짝이 되는 조회·지우기
+- CloudTrail 보안 경보(`alerts.tf`, 웹훅이 있을 때만): `logs:PutMetricFilter`, `DescribeMetricFilters`, `DeleteMetricFilter`, `cloudwatch:PutMetricAlarm`, `DescribeAlarms`, `DeleteAlarms`, `ListTagsForResource`, `TagResource`
 - ACM: `acm:ImportCertificate`, `DescribeCertificate`, `GetCertificate`, `ListTagsForCertificate`, `AddTagsToCertificate`, `DeleteCertificate`(`web_tls.tf`, 12/23에 추가되어 결과에 없다)
 - SQS: `sqs:GetQueueAttributes`, `SetQueueAttributes`, `TagQueue`, `ListQueueTags`, `DeleteQueue`(결과에는 `CreateQueue`만 있다)
 - EKS: `eks:TagResource`, `UpdateNodegroupConfig`(Spot→온디맨드는 노드 그룹 교체), `DeleteCluster`, `DeleteNodegroup`, `DeleteAddon`

@@ -479,7 +479,7 @@ variable "enable_flow_logs" {
 
 # ---------- 알림 (alerts.tf, eks_addons.tf Argo CD) ----------
 variable "aws_alert_slack_webhook_url" {
-  description = "GuardDuty 탐지·백업 실패를 보낼 Slack 수신 웹훅 주소(https://hooks.slack.com/...). envs/<환경>.tfvars에만 넣는다(커밋 금지). 비우면 AWS 이벤트 알림을 만들지 않는다"
+  description = "GuardDuty 탐지·백업 실패·CloudTrail 보안 경보를 보낼 Slack 수신 웹훅 주소(https://hooks.slack.com/...). envs/<환경>.tfvars에만 넣는다(커밋 금지). 비우면 AWS 이벤트 알림을 만들지 않는다"
   type        = string
   default     = ""
   sensitive   = true
