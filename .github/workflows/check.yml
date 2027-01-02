@@ -1,5 +1,5 @@
 # Terraform 검사: PR과 main 반영 때 돈다. AWS에는 접속하지 않는다.
-# 이관 중이라 아직 없는 파일의 검사는 건너뛰고, 파일이 들어오면 저절로 켜진다.
+# 검사할 파일이 없으면 그 검사는 건너뛴다.
 name: check
 
 on:
@@ -16,8 +16,8 @@ env:
   TF_IN_AUTOMATION: "true"
   TRIVY_VERSION: "0.77.0"
   TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
-  KUBECONFORM_VERSION: "0.8.0" # https://github.com/yannh/kubeconform/releases/tag/v0.8.0 (venfit-deploy-v2와 같은 버전)
-  CRDS_CATALOG_REF: "c8d113b36f975e6aa942b34a80a2074d242dea08" # datreeio/CRDs-catalog (venfit-deploy-v2와 같은 커밋)
+  KUBECONFORM_VERSION: "0.8.0" # https://github.com/yannh/kubeconform/releases/tag/v0.8.0 (venfit-deploy와 같은 버전)
+  CRDS_CATALOG_REF: "c8d113b36f975e6aa942b34a80a2074d242dea08" # datreeio/CRDs-catalog (venfit-deploy와 같은 커밋)
 
 jobs:
   check:

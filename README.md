@@ -1,9 +1,6 @@
-# venfit-infra-customer-v2
+# venfit-infra-customer
 
-사내 설치형 벤핏의 고객사 AWS 인프라(Terraform). 기존 [venfit-infra-customer](https://github.com/refactory-lgcns6th/venfit-infra-customer)의 내용을 PR로 나눠 검토받고 승인받으며 옮기는 레포.
-
-- 작업 규칙: [AGENTS.md](AGENTS.md)
-- 이관이 끝날 때까지 실제 기준은 기존 레포임
+작업 규칙: [AGENTS.md](AGENTS.md)
 
 **사내 설치형 벤핏** 인프라(Terraform). 벤핏은 SaaS가 아니라 고객사 AWS 계정에 설치하는 제품이다.
 프로젝트에서는 교육용 AWS 계정을 **고객사 A**로 보고 설치한다(서울 리전, 가용 영역 a·b·c). 기준 문서는 **클라우드 아키텍처 v2.14, 사용 신청서 v21(227.58 USD), 작업 지시 v10(2026-12-22 결정: 그래프 DB는 Neptune 대신 Neo4j Community), 배포 계획서 v2.2**이다. AWS는 **1/12~1/22에만** 쓰고 1/23에 전부 지운다.
@@ -459,7 +456,7 @@ Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그�
 
 - **OIDC `sub` 형식**: 2026-07-15 이후에 만든 레포는 `repo:소유자@ID/레포@ID:...`를 쓴다([GitHub 문서](https://docs.github.com/en/actions/reference/security/oidc)). 지금은 GitHub용 AWS 역할을 만들지 않는다(bootstrap `create_github_roles` 기본 false). 나중에 만들면 `github_subject_prefix`가 이 값의 앞부분이어야 하고, 다르면 AWS가 거부한다. 레포를 새로 만들거나 옮기면 아래 명령으로 확인한 값으로 바꾼다.
   ```
-  gh api repos/refactory-lgcns6th/venfit-infra-customer-v2/actions/oidc/customization/sub --jq .sub_claim_prefix
+  gh api repos/refactory-lgcns6th/venfit-infra-customer/actions/oidc/customization/sub --jq .sub_claim_prefix
   ```
 - Actions에는 plan·apply 작업이 없다. apply는 PC에서만 한다(위 `make precheck-apply` 안내).
 - **main은 PR로만 바뀐다.** 자동 검사 `check`, `pr-rules`와 리뷰 승인 1명이 필수이고, 리뷰 대화를 모두 해결해야 병합할 수 있다. Environment 승인자 지정은 아직 걸지 않았다.
@@ -512,8 +509,3 @@ PR마다 `terraform fmt`, `validate`, `tflint`와 보안 설정 검사(Trivy 0.7
 - 비밀 값(ERP 키, 중앙 배포 API 키, 웹 검색 키)은 Secrets Manager에만 넣는다.
 - 에이전트는 ERP·메일·DB·웹을 직접 부르지 않는다. 권한은 백엔드 역할에만 준다.
 - 온프레미스(ERP·메일)로 가는 통신은 ERP 어댑터(`venfit-erp`)만 한다. 견적 메일도 ERP 어댑터가 고객사 메일 서버(SMTP)로 보낸다.
-
-## 기준 레포를 바꿀 때 챙길 것
-
-- Argo CD가 보는 배포 레포 주소: 기존 `venfit-deploy`를 가리킴. venfit-deploy-v2로 바꾸는 때를 함께 정함
-- 환경별 `*.tfvars`와 backend 설정은 레포에 없음. 새 폴더로 옮겨야 `make precheck-*`가 돎
