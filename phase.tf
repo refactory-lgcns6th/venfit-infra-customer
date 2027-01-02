@@ -24,7 +24,11 @@
 locals {
   phase2 = var.phase == 2
 
-  nat_per_az = local.phase2
+  # 영역 키. 키를 주소로 써서 영역이 늘거나 줄어도 a의 주소는 바뀌지 않는다
+  az_by_key = { a = var.azs[0], b = var.azs[1], c = var.azs[2] }
+
+  nat_per_az         = local.phase2
+  aurora_reader_keys = local.phase2 ? ["b", "c"] : ["b"]
 
   node_count           = 6 # 근무시간 노드 수(영역마다 2대)
   node_spot_count      = local.phase2 ? 0 : local.node_count
