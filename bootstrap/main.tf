@@ -37,7 +37,7 @@ variable "github_repo" {
 variable "github_subject_prefix" {
   description = "plan·apply 역할이 믿는 유일한 레포의 OIDC sub 앞부분"
   type        = string
-  default     = "repo:refactory-lgcns6th@356102277/venfit-infra-customer@1482254287"
+  default     = "repo:refactory-lgcns6th@356102277/venfit-infra-customer@1521349899"
 
   validation {
     condition     = can(regex("^repo:[^/:*?]+/[^/:*?]+$", var.github_subject_prefix))
