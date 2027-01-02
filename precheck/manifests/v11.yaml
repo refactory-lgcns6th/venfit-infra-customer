@@ -1,0 +1,67 @@
+# 작업 지시 v11 확인용 파드(scripts/precheck/v11_check.sh). 실제 앱과 같은 라벨·서비스 계정을 달아 venfit-deploy의 네트워크 정책을 그대로 받는다.
+#   precheck-v11-backend : 백엔드 자리. 8080(업무 API), 8081(도구 API) 자리에 빈 서버를 띄운다. 여기서 Keycloak 시험과 TokenReview를 한다
+#   precheck-v11-agent   : 에이전트 자리. 도구 API용 토큰(10분, audience venfit-backend-tools)을 받는다
+#   precheck-v11-other   : 다른 네임스페이스(venfit-erp) 파드. 도구 API에 닿으면 안 된다
+apiVersion: v1
+kind: Pod
+metadata:
+  name: precheck-v11-backend
+  namespace: venfit-app
+  labels: {app.kubernetes.io/name: backend}
+spec:
+  serviceAccountName: backend
+  terminationGracePeriodSeconds: 0
+  securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+  volumes:
+    - {name: files, configMap: {name: precheck-v11}}
+    - {name: tmp, emptyDir: {}}
+  containers:
+    - name: c
+      image: public.ecr.aws/docker/library/python:3.13.18-alpine
+      command: ["/bin/sh", "-c", "mkdir -p /tmp/w; for p in 8080 8081; do python3 -m http.server $p -d /tmp/w >/dev/null 2>&1 & done; sleep 7200"]
+      envFrom: [{secretRef: {name: precheck-v11}}]
+      env:
+        - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+        - {name: KC_URL, value: "https://keycloak.demo.internal:8443"}
+        - {name: KC_CA_FILE, value: /files/venfit-demo-ca.crt}
+      volumeMounts: [{name: files, mountPath: /files, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 192Mi}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: precheck-v11-agent
+  namespace: venfit-agent
+  labels: {app.kubernetes.io/name: agent}
+spec:
+  serviceAccountName: agent
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 0
+  securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+  volumes:
+    - name: tool-api-token
+      projected: {sources: [{serviceAccountToken: {audience: venfit-backend-tools, expirationSeconds: 600, path: token}}]}
+  containers:
+    - name: c
+      image: public.ecr.aws/docker/library/busybox:1.38.0
+      command: ["sleep", "7200"]
+      volumeMounts: [{name: tool-api-token, mountPath: /var/run/secrets/venfit, readOnly: true}]
+      securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 100m, memory: 64Mi}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: precheck-v11-other
+  namespace: venfit-erp
+spec:
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 0
+  securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: c
+      image: public.ecr.aws/docker/library/busybox:1.38.0
+      command: ["sleep", "7200"]
+      securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 100m, memory: 64Mi}}
