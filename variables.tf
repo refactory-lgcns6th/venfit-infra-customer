@@ -211,6 +211,67 @@ variable "node_max" {
   default     = 6
 }
 
+variable "enable_work_hours_schedule" {
+  description = "평일 근무시간에만 노드·Aurora·시연 EC2를 켠다(Asia/Seoul)"
+  type        = bool
+  default     = true
+}
+
+variable "work_hours_period" {
+  description = "평일 스케줄 운영 기간(Asia/Seoul, YYYY-MM-DD, 같은 달 안). work_hours_late_stops가 있을 때만 쓴다: 18:00 정기 중지가 이 기간 평일의 날짜 목록이 되고 늦출 날이 빠진다"
+  type = object({
+    start = string
+    end   = string
+  })
+  default = { start = "2027-01-12", end = "2027-01-22" }
+
+  validation {
+    condition = (
+      can(regex("^\\d{4}-\\d{2}-\\d{2}$", var.work_hours_period.start)) && can(regex("^\\d{4}-\\d{2}-\\d{2}$", var.work_hours_period.end))
+      && substr(var.work_hours_period.start, 0, 7) == substr(var.work_hours_period.end, 0, 7)
+      && can(timecmp("${var.work_hours_period.start}T00:00:00Z", "${var.work_hours_period.end}T00:00:00Z"))
+      && try(timecmp("${var.work_hours_period.start}T00:00:00Z", "${var.work_hours_period.end}T00:00:00Z") <= 0, false)
+    )
+    error_message = "start·end는 YYYY-MM-DD, 같은 달 안, start <= end여야 한다(정기 중지 식이 한 달의 날짜 목록이다)."
+  }
+}
+
+variable "work_hours_late_stops" {
+  description = "시연·리허설 날 늦게 끄기. 날짜(YYYY-MM-DD) => 중지 시각(HH:MM, Asia/Seoul, 18:01~23:59). 예: { \"2027-01-21\" = \"20:00\" }. 그 날은 18:00 중지가 빠지고 이 시각에 노드·Aurora·시연 EC2가 멈춘다. 운영 기간(work_hours_period) 안의 평일만. 그 날 전에 apply한다. 기본 {} = 매일 18:00"
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for d, t in var.work_hours_late_stops :
+      can(regex("^\\d{4}-\\d{2}-\\d{2}$", d))
+      && can(regex("^(18:(0[1-9]|[1-5][0-9])|(19|2[0-3]):[0-5][0-9])$", t))
+      && try(timecmp("${d}T00:00:00Z", "${var.work_hours_period.start}T00:00:00Z") >= 0, false)
+      && try(timecmp("${d}T00:00:00Z", "${var.work_hours_period.end}T00:00:00Z") <= 0, false)
+      && !contains(["Sat", "Sun"], try(formatdate("EEE", "${d}T00:00:00Z"), "Sat"))
+    ])
+    error_message = "날짜는 work_hours_period 안의 평일(YYYY-MM-DD), 시각은 18:01~23:59(HH:MM)여야 한다."
+  }
+}
+
+variable "work_hours_test" {
+  description = "사전 점검용 일회성 스케줄 시험(Asia/Seoul, YYYY-MM-DDTHH:MM). 예: { stop = \"2026-12-22T15:30\", start = \"2026-12-22T15:45\" }. enable_work_hours_schedule와 따로 노드 0대·Aurora 중지·시연 EC2 중지 → 노드 원래 대수·시작을 한 번씩 한다. Aurora는 멈추는 데 몇 분 걸리므로 start는 stop보다 15분 이상 뒤로. 기본 null(만들지 않음)"
+  type = object({
+    stop  = string
+    start = string
+  })
+  default = null
+
+  validation {
+    condition = var.work_hours_test == null || (
+      can(regex("^\\d{4}-\\d{2}-\\d{2}T([01][0-9]|2[0-3]):[0-5][0-9]$", var.work_hours_test.stop))
+      && can(regex("^\\d{4}-\\d{2}-\\d{2}T([01][0-9]|2[0-3]):[0-5][0-9]$", var.work_hours_test.start))
+      && try(timecmp("${var.work_hours_test.start}:00+09:00", timeadd("${var.work_hours_test.stop}:00+09:00", "15m")) >= 0, false)
+    )
+    error_message = "stop·start는 YYYY-MM-DDTHH:MM, start는 stop보다 15분 이상 뒤여야 한다(Aurora가 stopped가 된 뒤 시작)."
+  }
+}
+
 variable "install_k8s_addons" {
   description = "클러스터를 먼저 만들고, 두 번째 apply에서 true로 바꿔 ALB 컨트롤러·External Secrets를 설치. 20_apply.sh가 단계마다 정한다"
   type        = bool
@@ -352,10 +413,86 @@ variable "log_retention_days" {
   default     = 30
 }
 
+# ---------- 보안 · 복구 (security.tf) ----------
+# IAM 역할을 만들 수 없는 계정이면 해당 항목을 끈다(CloudTrail, 흐름 로그, Backup은 서비스 역할이 필요하다)
+variable "enable_cloudtrail" {
+  description = "다중 리전 CloudTrail(관리 이벤트) -> S3 + CloudWatch Logs. 계정에 조직 트레일이 이미 있으면 중복 비용을 확인한다"
+  type        = bool
+  default     = true
+}
+
+variable "cloudtrail_s3_retention_days" {
+  description = "CloudTrail 로그를 S3에 남기는 기간(일)"
+  type        = number
+  default     = 365
+}
+
+variable "enable_guardduty" {
+  description = "GuardDuty 탐지기. 기본은 끔(사용 신청서 비용 확인 전). 켜려면 envs/<환경>.tfvars에 true. 계정에 이미 있거나(조직 관리) 권한이 없으면 false로 둔다"
+  type        = bool
+  default     = false
+}
+
+variable "enable_backup" {
+  description = "AWS Backup으로 RDS 스냅샷(평일 12:00 KST) + 보관소 잠금(거버넌스 모드)"
+  type        = bool
+  default     = true
+}
+
+variable "enable_backup_vault_lock" {
+  description = "Backup 보관소 잠금. 모드는 backup_vault_lock_mode. 같은 날 지울 사전 점검 계정은 false"
+  type        = bool
+  default     = true
+}
+
+variable "backup_vault_lock_mode" {
+  description = "보관소 잠금 모드. governance(기본, 권한 있는 사용자가 잠금을 풀 수 있음) | compliance(유예 기간 뒤 되돌릴 수 없음, 복구 지점이 있으면 보관소를 지울 수 없음)"
+  type        = string
+  default     = "governance"
+  validation {
+    condition     = contains(["governance", "compliance"], var.backup_vault_lock_mode)
+    error_message = "backup_vault_lock_mode는 governance 또는 compliance."
+  }
+}
+
+variable "backup_vault_lock_changeable_days" {
+  description = "compliance 모드의 유예 기간(일, 3 이상). 이 기간 안에만 잠금을 바꾸거나 풀 수 있다. governance에서는 쓰지 않는다"
+  type        = number
+  default     = 3
+  validation {
+    condition     = var.backup_vault_lock_changeable_days >= 3
+    error_message = "유예 기간은 3일 이상이어야 한다(AWS Backup 제한)."
+  }
+}
+
+variable "backup_retention_days" {
+  description = "AWS Backup 복구 지점 보관 기간(일). 보관소 잠금의 최소 보관 기간과 같다"
+  type        = number
+  default     = 7
+}
+
 variable "enable_flow_logs" {
   description = "VPC 흐름 로그 -> CloudWatch Logs (보관 log_retention_days)"
   type        = bool
   default     = true
+}
+
+# ---------- 알림 (alerts.tf, eks_addons.tf Argo CD) ----------
+variable "aws_alert_slack_webhook_url" {
+  description = "GuardDuty 탐지·백업 실패를 보낼 Slack 수신 웹훅 주소(https://hooks.slack.com/...). envs/<환경>.tfvars에만 넣는다(커밋 금지). 비우면 AWS 이벤트 알림을 만들지 않는다"
+  type        = string
+  default     = ""
+  sensitive   = true
+  validation {
+    condition     = var.aws_alert_slack_webhook_url == "" || startswith(var.aws_alert_slack_webhook_url, "https://")
+    error_message = "https:// 로 시작하는 주소이거나 비워 둔다."
+  }
+}
+
+variable "guardduty_alert_min_severity" {
+  description = "Slack으로 보낼 GuardDuty 탐지의 최소 심각도(GuardDuty 기준 7.0~8.9 높음, 9.0~10.0 심각)"
+  type        = number
+  default     = 7
 }
 
 variable "argocd_slack_channel" {
