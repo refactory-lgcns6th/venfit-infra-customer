@@ -50,7 +50,7 @@ resource "aws_secretsmanager_secret" "slack" { # nosemgrep: aws-secretsmanager-s
   tags                    = { Component = "storage" }
   name                    = "${local.name}/slack"
   recovery_window_in_days = var.secret_recovery_window_days
-  description             = "관측 경보용 Slack 웹훅 주소"
+  description             = "Falco 경보용 Slack 수신 웹훅(JSON 키 webhook-url)"
 }
 
 # Argo CD 배포 알림용 Slack 봇 토큰. JSON {"slack-token": "xoxb-..."} (chat:write 권한 앱).

@@ -65,9 +65,12 @@ README "처음 시작하는 순서"를 날짜와 확인 항목으로 다시 묶�
 
 ## 4. 1/12: 비밀 값과 배포 레포 연결
 
-- ☐ (사람) Secrets Manager에 값 넣기: `venfit-customer-a/erp`(README "벤핏(BE) 연결 값"), `central`, `web-search`, `slack`, `slack-deploy`(`{"slack-token": "xoxb-..."}`, Slack 앱 봇 토큰, 권한 `chat:write`, 알림 채널에 앱 초대).
+- ☐ (사람) Secrets Manager에 값 넣기: `venfit-customer-a/erp`(README "벤핏(BE) 연결 값"), `central`, `web-search`, `slack`(`{"webhook-url": "https://hooks.slack.com/services/..."}`, Falco 경보용 수신 웹훅), `slack-deploy`(`{"slack-token": "xoxb-..."}`, Slack 앱 봇 토큰, 권한 `chat:write`, 알림 채널에 앱 초대).
 - ☐ (사람) GitHub 앱을 만들어 venfit-deploy에만 설치하고 `github-deploy`에 키를 넣는다([ci-build.md](ci-build.md) "GitHub 앱 준비"). 앱 만들기는 1/12 전에 해 둘 수 있다. 없으면 이미지 PR은 사람이 올린다.
 - ☐ (사람) 알림 채널이 정해지면 `envs/edu.tfvars`에 `argocd_slack_channel`과 `aws_alert_slack_webhook_url`(Slack 수신 웹훅)을 넣고 plan → apply.
+- ☐ (사람) 경보 시험. Slack에 온 시각을 적어 둔다.
+  - AWS: `AWS_PROFILE=bootcamp aws cloudwatch set-alarm-state --region ap-northeast-2 --alarm-name venfit-customer-a-trail-root --state-value ALARM --state-reason test` → "루트 계정 사용"이 온다. 실제 상태로는 저절로 돌아간다.
+  - Falco(아래 `root.yaml`을 적용해 Falco와 Grafana가 뜬 뒤): `kubectl -n observability exec -it deploy/grafana -- sh`로 셸을 열었다 닫는다 → "Terminal shell in container"가 온다.
 - ☐ Terraform이 만든 비밀 값에 값이 들어 있는지 본다: `backend-oidc`, `backend-session`, `agent-db`, `phoenix`, `grafana-db`. 사람이 넣지 않는다.
 - ☐ venfit-deploy의 자리값을 실제 값으로 바꾸는 PR. `apps/_template*`은 본보기라 그대로 둔다.
 
