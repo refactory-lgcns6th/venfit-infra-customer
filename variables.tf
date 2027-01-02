@@ -357,3 +357,9 @@ variable "enable_flow_logs" {
   type        = bool
   default     = true
 }
+
+variable "argocd_slack_channel" {
+  description = "Argo CD 배포 알림(배포 완료·동기화 실패·Degraded)을 보낼 Slack 채널 이름. 비우면 구독을 만들지 않는다. 봇 토큰은 비밀 값 <name>/slack-deploy"
+  type        = string
+  default     = ""
+}
