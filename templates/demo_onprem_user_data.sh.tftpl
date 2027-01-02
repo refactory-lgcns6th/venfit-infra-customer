@@ -1,0 +1,295 @@
+#!/bin/bash
+# 시연용 온프레미스 EC2 첫 부팅 설정 (클라우드 아키텍처 v2.2: VPN 장비 + ERP 2종 + Keycloak + 메일 서버)
+#   1) Secrets Manager(<name>/vpn)에서 터널 주소·사전 공유 키를 읽어 strongSwan 설정
+#   2) 가상 고객사 도담·VDF의 ERP: 이미지가 정해진 회사는 그 이미지로, 아니면 venfit-mock-erp/mock_companies를 받아 빌드
+#   3) 메일 서버(회사 메일 역할) 실행. Keycloak(회사 SSO 역할)은 인증서가 들어오면 venfit-keycloak.service가 올린다
+#   4) venfit-demo.service: 밤에 꺼졌다 켜져도(근무시간 스케줄) 모두 다시 올린다
+# 비밀 값은 이 스크립트에 들어 있지 않다. 부팅할 때 Secrets Manager에서 읽는다.
+set -euo pipefail
+exec > /var/log/venfit-demo-onprem.log 2>&1
+
+export DEBIAN_FRONTEND=noninteractive HOME=/root
+apt-get update -y
+apt-get install -y strongswan strongswan-starter iptables jq git docker.io docker-compose-v2 docker-buildx
+snap install aws-cli --classic
+
+# ERP 2종(Kafka 포함), Keycloak, 메일 서버가 메모리를 많이 쓰므로 스왑 2GB를 둔다
+if [ ! -f /swapfile ]; then
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  echo "/swapfile none swap sw 0 0" >> /etc/fstab
+fi
+swapon -a
+
+%{ if vpn_secret_id != "" ~}
+SECRET=$(/snap/bin/aws secretsmanager get-secret-value --region ${region} \
+  --secret-id "${vpn_secret_id}" --query SecretString --output text)
+T1=$(echo "$SECRET" | jq -r .tunnel1_address)
+T2=$(echo "$SECRET" | jq -r .tunnel2_address)
+PSK1=$(echo "$SECRET" | jq -r .tunnel1_psk)
+PSK2=$(echo "$SECRET" | jq -r .tunnel2_psk)
+AWS_CIDR=$(echo "$SECRET" | jq -r .aws_cidr)
+ONPREM_CIDR=$(echo "$SECRET" | jq -r .onprem_cidr)
+MY_PUBLIC_IP=$(echo "$SECRET" | jq -r .customer_ip)
+
+# 정적 경로 VPN. 터널 1을 쓰고, 터널 2는 대기(필요하면 ipsec up aws-tunnel2)
+cat > /etc/ipsec.conf <<EOF
+config setup
+  uniqueids=no
+
+conn %default
+  keyexchange=ikev2
+  ike=aes256-sha256-modp2048!
+  esp=aes256-sha256-modp2048!
+  ikelifetime=8h
+  lifetime=1h
+  dpddelay=10s
+  dpdtimeout=30s
+  dpdaction=restart
+  keyingtries=%forever
+  authby=secret
+  left=%defaultroute
+  leftid=$MY_PUBLIC_IP
+  leftsubnet=$ONPREM_CIDR
+  rightsubnet=$AWS_CIDR
+
+conn aws-tunnel1
+  right=$T1
+  auto=start
+
+conn aws-tunnel2
+  right=$T2
+  auto=add
+EOF
+
+cat > /etc/ipsec.secrets <<EOF
+$MY_PUBLIC_IP $T1 : PSK "$PSK1"
+$MY_PUBLIC_IP $T2 : PSK "$PSK2"
+EOF
+chmod 600 /etc/ipsec.secrets
+systemctl enable strongswan-starter
+systemctl restart strongswan-starter
+%{ endif ~}
+
+umask 077
+mkdir -p /opt/venfit-demo
+
+# ERP, Keycloak, 메일 서버가 서로를 이름(keycloak, mail)으로 부르는 도커 네트워크
+systemctl enable --now docker
+docker network inspect venfit-demo >/dev/null 2>&1 || docker network create venfit-demo
+
+# ---------- 시연 ERP 2종 ----------
+# (1) 이미지가 비어 있는 회사: venfit-mock-erp/mock_companies에서 그 회사 서비스만 빌드해 띄운다
+%{ if length(erp_build_companies) > 0 ~}
+# 코드는 umask 022로 받는다. 위 umask 077 그대로 받으면 파일이 600(root만 읽기)이 되고,
+# 이미지 안에서 root가 아닌 사용자(erp)로 도는 ERP가 run.py를 못 읽고 꺼진다(12/19 사전 점검 실패 원인, 12/20 VPN 시험에서 확인).
+(
+  umask 022
+  if [ ! -d /opt/venfit-demo/erp/.git ]; then
+    git clone "${erp_repo_url}" /opt/venfit-demo/erp
+  fi
+  git -C /opt/venfit-demo/erp fetch --all --tags
+  git -C /opt/venfit-demo/erp checkout --detach "${erp_git_ref}"
+)
+chmod 755 /opt/venfit-demo
+
+# compose가 읽는 .env
+# 토큰의 발급자(iss)는 Keycloak의 바깥 이름과 같아야 한다. 공개 키는 도커 네트워크 안의 HTTP 8080으로 받아 사설 인증서가 필요 없다(8080은 바깥에 열지 않는다)
+cat > /opt/venfit-demo/erp/mock_companies/.env <<'EOF'
+MOCK_ERP_DEMO=${erp_seed}
+${erp_env}
+EOF
+
+# 시간대와 도커 네트워크를 더한다. ERP는 한국 시각으로 저장하고 벤핏도 한국 시각으로 읽는다
+cat > /opt/venfit-demo/erp-override.yaml <<'EOF'
+services:
+%{ for s in ["vdf-master", "vdf-purchase", "vdf-web", "dodam-master", "dodam-purchase", "dodam-receiving", "dodam-web"] ~}
+  ${s}:
+    environment: { TZ: Asia/Seoul }
+%{ endfor ~}
+%{ for s in ["vdf-mail", "vdf-gateway", "dodam-gateway"] ~}
+  ${s}:
+    environment: { TZ: Asia/Seoul }
+    networks: [venfit-demo]
+%{ endfor ~}
+networks:
+  venfit-demo: { external: true }
+EOF
+%{ endif ~}
+
+# (2) 이미지가 정해진 회사: 그 이미지 하나를 API 포트로 띄운다
+%{ if length(erp_image_companies) > 0 ~}
+mkdir -p /opt/venfit-demo/erp-images
+cat > /opt/venfit-demo/erp-images/erp.env <<'EOF'
+TZ=Asia/Seoul
+${erp_env}
+EOF
+cat > /opt/venfit-demo/erp-images/compose.yaml <<'EOF'
+services:
+%{ for name, c in erp_image_companies ~}
+  ${name}-erp:
+    image: ${c.image}
+    restart: unless-stopped
+    env_file: erp.env
+    networks: [venfit-demo]
+    ports:
+      - "${c.port}:${c.port}"
+%{ endfor ~}
+networks:
+  venfit-demo: { external: true }
+EOF
+%{ endif ~}
+
+# ---------- Keycloak(회사 SSO) ----------
+# 인증서는 apply 뒤에 사람이 넣는다(scripts/precheck/25_demo_tls.sh). 그래서 따로 도는 서비스가 값이 올 때까지 30초마다 다시 읽는다.
+mkdir -p /opt/venfit-demo/keycloak
+cat > /opt/venfit-demo/keycloak/compose.yaml <<'EOF'
+services:
+  keycloak:
+    image: ${keycloak_image}
+    restart: unless-stopped
+    command:
+      - start-dev
+      - --import-realm
+      - --https-port=${keycloak_port}
+      - --https-certificate-file=/etc/keycloak-tls/tls.crt
+      - --https-certificate-key-file=/etc/keycloak-tls/tls.key
+    env_file: keycloak.env
+    volumes:
+      - ./tls.crt:/etc/keycloak-tls/tls.crt:ro
+      - ./tls.key:/etc/keycloak-tls/tls.key:ro
+      - ./realm.json:/opt/keycloak/data/import/realm-venfit-demo.json:ro
+    networks: [venfit-demo]
+    ports:
+      - "${keycloak_port}:${keycloak_port}"
+networks:
+  venfit-demo: { external: true }
+EOF
+
+cat > /usr/local/sbin/venfit-keycloak-up <<'EOF'
+#!/bin/bash
+# 비밀 값(인증서, 관리자 비밀번호, 클라이언트 비밀 값)과 realm 파일을 받아 Keycloak을 올린다. 하나라도 없으면 실패하고 다시 시도한다
+set -euo pipefail
+umask 077
+cd /opt/venfit-demo/keycloak
+secret() { /snap/bin/aws secretsmanager get-secret-value --region ${region} --secret-id "$1" --query SecretString --output text; }
+TLS=$(secret "${keycloak_tls_secret}")
+DEMO=$(secret "${demo_secret_id}")
+OIDC=$(secret "${backend_oidc_secret}")
+# 값마다 따로 꺼낸다. 하나라도 없으면 여기서 멈춘다(set -e)
+CRT=$(jq -er .tls_cert <<< "$TLS")
+KEY=$(jq -er .tls_key <<< "$TLS")
+ADMIN=$(jq -er .keycloak_admin_password <<< "$DEMO")
+BACKEND=$(jq -er .client_secret <<< "$OIDC")
+VDF=$(jq -er .svc_erp_vdf_read_client_secret <<< "$OIDC")
+DODAM=$(jq -er .svc_erp_dodam_read_client_secret <<< "$OIDC")
+if [ ! -s realm.json ]; then
+  curl -fsSL --retry 5 -o realm.part "${realm_url}"
+  jq -e '.realm == "venfit-demo"' realm.part >/dev/null
+  mv realm.part realm.json
+fi
+OLD=$(cat tls.crt 2>/dev/null || true)
+printf '%s\n' "$CRT" > tls.crt
+printf '%s\n' "$KEY" > tls.key
+cat > keycloak.env <<ENV
+KC_HOSTNAME=${keycloak_host}
+KC_BOOTSTRAP_ADMIN_USERNAME=admin
+KC_BOOTSTRAP_ADMIN_PASSWORD=$ADMIN
+VENFIT_BACKEND_CLIENT_SECRET=$BACKEND
+SVC_ERP_VDF_READ_CLIENT_SECRET=$VDF
+SVC_ERP_DODAM_READ_CLIENT_SECRET=$DODAM
+ENV
+# 컨테이너 사용자(UID 1000)만 읽는다
+chown 1000 tls.crt tls.key realm.json
+docker compose up -d
+# 인증서를 새로 만들었으면 다시 시작해 읽게 한다(사용자 비밀번호 등 데이터는 남는다)
+if [ -n "$OLD" ] && [ "$OLD" != "$CRT" ]; then docker compose restart; fi
+EOF
+chmod 755 /usr/local/sbin/venfit-keycloak-up
+
+cat > /etc/systemd/system/venfit-keycloak.service <<'EOF'
+[Unit]
+Description=Venfit demo Keycloak (waits for the TLS secret)
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/venfit-keycloak-up
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# ---------- 메일 서버(회사 메일) ----------
+mkdir -p /opt/venfit-demo/services
+cat > /opt/venfit-demo/services/compose.yaml <<'EOF'
+services:
+  mail:
+    image: ${mail_server_image}
+    restart: unless-stopped
+    environment:
+      MP_SMTP_BIND_ADDR: "0.0.0.0:${mail_smtp_port}"
+      MP_UI_BIND_ADDR: "0.0.0.0:${mail_api_port}"
+    networks: [venfit-demo]
+    ports:
+      - "${mail_smtp_port}:${mail_smtp_port}"
+      - "${mail_api_port}:${mail_api_port}"
+networks:
+  venfit-demo: { external: true }
+EOF
+
+# ---------- 부팅마다 올리는 서비스 ----------
+# MSS를 줄여 VPN(IPsec)으로 감싼 큰 패킷이 끊기지 않게 한다.
+# 컨테이너 응답은 FORWARD, EC2 자신(SSM 포트 포워딩 등)의 패킷은 OUTPUT을 지난다.
+cat > /usr/local/sbin/venfit-demo-up <<'EOF'
+#!/bin/bash
+set -euo pipefail
+for CHAIN in FORWARD OUTPUT; do
+  RULE="-d ${aws_cidr} -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss ${mss_clamp_bytes}"
+  iptables -t mangle -C $CHAIN $RULE 2>/dev/null || iptables -t mangle -A $CHAIN $RULE
+done
+%{ if length(erp_build_companies) > 0 ~}
+docker compose -f /opt/venfit-demo/erp/mock_companies/docker-compose.yml -f /opt/venfit-demo/erp-override.yaml up -d%{ for c in erp_build_companies } ${c}-gateway ${c}-web%{ endfor }
+
+%{ endif ~}
+%{ if length(erp_image_companies) > 0 ~}
+docker compose -f /opt/venfit-demo/erp-images/compose.yaml up -d
+%{ endif ~}
+docker compose -f /opt/venfit-demo/services/compose.yaml up -d
+EOF
+chmod 755 /usr/local/sbin/venfit-demo-up
+
+cat > /etc/systemd/system/venfit-demo.service <<'EOF'
+[Unit]
+Description=Venfit demo on-prem: ERP, mail server, MSS clamp
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/venfit-demo-up
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+%{ if length(erp_build_companies) > 0 ~}
+# 첫 부팅에만 그 회사 서비스 이미지를 빌드한다(몇 분 걸린다). 이후 부팅은 venfit-demo.service가 올린다
+ERP_COMPOSE=/opt/venfit-demo/erp/mock_companies/docker-compose.yml
+docker compose -f $ERP_COMPOSE build $(docker compose -f $ERP_COMPOSE config --services | grep -E '^(${join("|", erp_build_companies)})-')
+%{ endif ~}
+systemctl daemon-reload
+# Keycloak은 기다리지 않는다(인증서가 아직 없을 수 있다)
+systemctl enable venfit-keycloak.service
+systemctl start --no-block venfit-keycloak.service
+systemctl enable --now venfit-demo.service

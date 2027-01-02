@@ -39,6 +39,52 @@ output "pr_events_queue_url" {
   value = aws_sqs_queue.pr_events.url
 }
 
+output "vpn_tunnel_addresses" {
+  description = "AWS 쪽 VPN 터널 바깥 주소 2개 (공개 IP, 민감하지 않음)"
+  value       = var.enable_vpn ? [aws_vpn_connection.this[0].tunnel1_address, aws_vpn_connection.this[0].tunnel2_address] : []
+}
+
+output "demo_onprem_public_ip" {
+  description = "시연 EC2의 EIP (고객 게이트웨이 IP)"
+  value       = one(aws_eip.demo_onprem[*].public_ip)
+}
+
+output "demo_onprem_instance_id" {
+  description = "시연 EC2 인스턴스 ID (SSM 포트 포워딩의 --target)"
+  value       = one(aws_instance.demo_onprem[*].id)
+}
+
+output "demo_onprem_private_ip" {
+  description = "시연 EC2 사설 IP. BE ERP 어댑터 주소(http://<IP>:8101/api, :8201/erp)에 쓴다. Keycloak은 이름(keycloak.demo.internal)으로 부른다"
+  value       = one(aws_instance.demo_onprem[*].private_ip)
+}
+
+output "demo_onprem_endpoints" {
+  description = "벤핏(ERP 어댑터)이 VPN 너머로 부를 시연 온프레미스 주소. 도담과 VDF는 ERP 연동 설정만 바꿔 차례로 쓴다"
+  value = var.enable_demo_onprem ? {
+    dodam_erp = "http://${aws_instance.demo_onprem[0].private_ip}:${var.demo_erp_ports["dodam"]}"
+    vdf_erp   = "http://${aws_instance.demo_onprem[0].private_ip}:${var.demo_erp_ports["vdf"]}"
+    keycloak  = "https://${local.demo_keycloak_host}:${var.keycloak_port}"
+    mail_smtp = "${aws_instance.demo_onprem[0].private_ip}:${local.demo_mail_ports.smtp}"
+    mail_api  = "http://${aws_instance.demo_onprem[0].private_ip}:${local.demo_mail_ports.api}"
+  } : null
+}
+
+output "demo_onprem_secret_name" {
+  description = "시연 Keycloak 관리자 비밀번호가 든 비밀 값 이름 (값은 출력하지 않는다)"
+  value       = one(aws_secretsmanager_secret.demo_onprem[*].name)
+}
+
+output "demo_keycloak_tls_secret_name" {
+  description = "시연 Keycloak 인증서를 넣을 비밀 값 이름. scripts/precheck/25_demo_tls.sh가 채운다"
+  value       = one(aws_secretsmanager_secret.demo_keycloak_tls[*].name)
+}
+
+output "web_certificate_arn" {
+  description = "벤핏 화면(내부 ALB) HTTPS 인증서 ARN. 웹 앱 Ingress의 certificate-arn 주석에 넣는다"
+  value       = one(aws_acm_certificate.web[*].arn)
+}
+
 output "onprem_cidr" {
   value = var.onprem_cidr
 }
@@ -65,6 +111,11 @@ output "ha_status" {
   }
 }
 
+# ---------- 사전 점검 스크립트(scripts/precheck)가 읽는 값 ----------
+output "vpn_connection_id" {
+  value = one(aws_vpn_connection.this[*].id)
+}
+
 output "node_asg_names" {
   description = "노드 그룹별 ASG 이름(spot, on_demand)"
   value       = local.node_asg_names
@@ -78,4 +129,19 @@ output "node_asg_name" {
 output "db_cluster_identifier" {
   description = "Aurora 클러스터 이름(스케줄 수동 시험, 장애 전환 시험)"
   value       = aws_rds_cluster.this.cluster_identifier
+}
+
+output "vpn_probe_instance_id" {
+  description = "사전 점검 VPN 시험 EC2 ID(enable_vpn_probe일 때만)"
+  value       = one(aws_instance.vpn_probe[*].id)
+}
+
+output "vpn_probe_private_ip" {
+  description = "사전 점검 VPN 시험 EC2 사설 IP(enable_vpn_probe일 때만)"
+  value       = one(aws_instance.vpn_probe[*].private_ip)
+}
+
+output "vpn_tunnel_log_group" {
+  description = "VPN 터널 로그 그룹 이름(enable_vpn_tunnel_logs일 때만)"
+  value       = one(aws_cloudwatch_log_group.vpn[*].name)
 }
