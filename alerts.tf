@@ -64,8 +64,8 @@ locals {
       pattern = "{ ($.eventSource = iam.amazonaws.com) && (${join(" || ", [for e in [
         "PutUserPolicy", "PutRolePolicy", "PutGroupPolicy", "DeleteUserPolicy", "DeleteRolePolicy", "DeleteGroupPolicy",
         "AttachUserPolicy", "AttachRolePolicy", "AttachGroupPolicy", "DetachUserPolicy", "DetachRolePolicy", "DetachGroupPolicy",
-        "CreatePolicy", "DeletePolicy", "CreatePolicyVersion", "DeletePolicyVersion", "UpdateAssumeRolePolicy",
-        "CreateUser", "CreateAccessKey", "CreateLoginProfile", "UpdateLoginProfile", "AddUserToGroup", "DeactivateMFADevice",
+        "CreatePolicy", "DeletePolicy", "CreatePolicyVersion", "DeletePolicyVersion", "SetDefaultPolicyVersion", "UpdateAssumeRolePolicy",
+        "CreateUser", "CreateAccessKey", "UpdateAccessKey", "CreateLoginProfile", "UpdateLoginProfile", "AddUserToGroup", "DeactivateMFADevice",
       ] : "($.eventName = ${e})"])}) }"
     }
     audit = {
@@ -73,11 +73,11 @@ locals {
       threshold   = 1
       pattern = "{ ${join(" || ", concat(
         [for e in [
-          "StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors", "DeleteFlowLogs", "DeleteDetector",
+          "StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors", "DeleteFlowLogs", "DeleteDetector", "UpdateDetector",
           "DeleteBackupVaultLockConfiguration", "DeleteAlarms", "DeleteMetricFilter",
         ] : "($.eventName = ${e})"],
         [for b in ["audit", "cloudtrail"] :
-          "($.eventName = *BucketPolicy && $.eventName != Get* && $.requestParameters.bucketName = \"${local.name}-${b}-*\")"
+          "(($.eventName = *BucketPolicy || $.eventName = *BucketLifecycle*) && $.eventName != Get* && $.requestParameters.bucketName = \"${local.name}-${b}-*\")"
         ],
       ))} }"
     }

@@ -61,6 +61,9 @@ jobs:
             tflint --chdir="$dir" --config "$GITHUB_WORKSPACE/.tflint.hcl" --format compact
           done
 
+      - name: 보안 경보 조건 시험(tests/, 가짜 provider)
+        run: terraform test
+
       - name: 사전 점검 스크립트(shellcheck, dry-run)
         if: ${{ hashFiles('scripts/precheck/*.sh') != '' }}
         run: |

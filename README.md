@@ -206,7 +206,8 @@ make precheck-leftovers  ENV=<환경>   # 99 사전 점검 추적·역할 지우
 - AWS 이벤트 알림: GuardDuty 탐지(`guardduty_alert_min_severity`, 기본 7 = 높음 이상)와 Backup 작업 실패·중단·만료를 EventBridge가 Slack 수신 웹훅으로 바로 보낸다(`alerts.tf`, Lambda·SNS 없음). 웹훅 주소는 `envs/<환경>.tfvars`의 `aws_alert_slack_webhook_url`에만 둔다.
 - CloudTrail 보안 경보: CloudTrail 로그 그룹에서 아래 4가지를 5분 단위로 찾아 CloudWatch 경보를 울리고, 같은 웹훅으로 보낸다(`alerts.tf`). 기록이 로그 그룹에 들어온 뒤라 실제 일보다 몇 분 늦다. Slack에는 무슨 일인지만 가고, 누가 했는지는 로그 그룹에서 본다. 요금은 많아야 월 1.6 USD(지표 4개, 경보 4개)다.
   - `root` 루트 계정 사용, `iam` IAM 권한·사용자·키 변경, `audit` 감사 기록·탐지·백업 보호 해제 시도, `login` 콘솔 로그인 5분 안에 3번 이상 실패
-  - Terraform apply·destroy는 IAM을 바꾸므로 `iam`이 울리는 것이 정상이다.
+  - Terraform apply·destroy는 IAM을 바꾸므로 `iam`이 울리는 것이 정상이다. 지울 때는 보관소 잠금도 풀어 `audit`도 울린다.
+  - 이미 울린 상태에서 같은 일이 이어지면 새 메시지는 오지 않는다. 5분 동안 없다가 다시 생기면 온다.
 - Falco 경보: 경고 등급 이상을 venfit-deploy의 Falcosidekick이 비밀 값 `slack`(JSON 키 `webhook-url`)의 주소로 보낸다.
 - 배포 알림: Argo CD 알림 컨트롤러가 배포 완료·동기화 실패·Degraded를 Slack 채널 `argocd_slack_channel`로 보낸다. 봇 토큰(`chat:write`)은 비밀 값 `slack-deploy`의 JSON 키 `slack-token`, venfit-deploy가 `argocd` 네임스페이스로 가져온다.
 - 앱 경보(오류율 등)는 아직 없다. Grafana 경보 규칙을 만들 때 비밀 값 `slack`을 같이 쓴다(venfit-deploy).
