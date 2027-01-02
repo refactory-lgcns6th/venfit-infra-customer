@@ -135,6 +135,67 @@ variable "install_k8s_addons" {
   # 기본값 없음: 빠뜨리면 설치된 애드온을 지우게 되므로 plan 전에 멈춘다
 }
 
+# ---------- LLM ----------
+variable "bedrock_inference_mode" {
+  description = "global: Global 교차 리전 추론 프로필(global.<ID>)로 부른다(요청이 해외 리전에서 처리될 수 있음). regional: 서울 리전 안에서만 처리한다(국내 처리가 필요한 고객사, 기능명세서 SYS-12). regional이면 서울 리전 안 호출을 지원하는 모델만 넣는다(README)"
+  type        = string
+  default     = "global"
+
+  validation {
+    condition     = contains(["global", "regional"], var.bedrock_inference_mode)
+    error_message = "global 또는 regional만 쓸 수 있다."
+  }
+}
+
+variable "bedrock_model_ids" {
+  description = "에이전트가 부를 LLM. Haiku 5.5만 쓴다(팀 결정 2026-12-23). 임베딩 모델은 bedrock_embedding_model_id에 따로 둔다"
+  type        = list(string)
+  default     = ["anthropic.claude-haiku-5-5"]
+}
+
+variable "bedrock_embedding_model_id" {
+  description = "업체 검색에서 요청 용어를 벡터로 바꾸는 모델. 서울 리전 안에서 바로 부른다(추론 모드와 상관없음). 중앙(venfit-infra-central embedding_model_id)과 같은 모델·차원(1024)이어야 한다"
+  type        = string
+  default     = "amazon.titan-embed-text-v2:0"
+}
+
+variable "bedrock_fallback_model_ids" {
+  description = "장애 때 쓸 대체 모델. 미리 검증한 모델만 넣는다(기능명세서 SYS-10). 허용 목록에 합쳐진다. GPT-6 Luna(팀 결정 2026-12-23)는 서울에서 global 프로필로만 부른다"
+  type        = list(string)
+  default     = ["openai.gpt-6-luna"]
+}
+
+variable "enable_bedrock_app_profiles" {
+  description = "모델마다 애플리케이션 추론 프로필을 만들어 Component·Model 태그로 비용을 따로 본다"
+  type        = bool
+  default     = true
+}
+
+# ---------- DB ----------
+variable "db_instance_class" {
+  description = "Aurora 인스턴스 크기. db.t4g.medium은 Aurora PostgreSQL에서 가장 작은 크기"
+  type        = string
+  default     = "db.t4g.medium"
+}
+
+variable "db_engine_version" {
+  description = "Aurora PostgreSQL 버전(부 버전까지). 2026-12-19 서울에서 db.t4g.medium으로 고를 수 있는 16의 최신"
+  type        = string
+  default     = "16.16"
+}
+
+variable "db_deletion_protection" {
+  description = "Aurora 클러스터 삭제 보호. 지우기 전(사전 점검, 1/23)에 false로 apply 한다"
+  type        = bool
+  default     = true
+}
+
+variable "db_skip_final_snapshot" {
+  description = "destroy 때 마지막 스냅샷을 남기지 않는다. 사전 점검만 true"
+  type        = bool
+  default     = false
+}
+
 # ---------- 어느 계정에서나 만들고 지우기 (사전 점검, 1/23 삭제) ----------
 variable "secret_recovery_window_days" {
   description = "Secrets Manager 비밀 값 삭제 대기 기간(일). 0이면 바로 지워 같은 이름으로 다시 만들 수 있다(작업 지시 v6). 7~30으로 늘리면 실수로 지운 값을 되살릴 수 있다"
