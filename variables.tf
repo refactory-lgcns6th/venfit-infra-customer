@@ -50,6 +50,12 @@ variable "enable_vpn" {
   default     = true
 }
 
+variable "enable_demo_onprem" {
+  description = "같은 계정에 시연용 온프레미스 VPC와 EC2(strongSwan, ERP 2종, Keycloak, 메일 서버)를 만든다"
+  type        = bool
+  default     = true
+}
+
 variable "onprem_cidr" {
   description = "온프레미스(또는 시연용 VPC) 대역. 고객사 VPC(vpc_cidr)와 겹치면 안 된다"
   type        = string
@@ -60,6 +66,128 @@ variable "enable_vpn_probe" {
   description = "사전 점검 전용: 고객사 VPC 프라이빗 서브넷에 VPN 시험용 작은 EC2(t3.micro, 8080 응답)를 만든다. EKS 없이 VPN 양쪽 방향을 시험한다(scripts/precheck/35_vpn_lab.sh)"
   type        = bool
   default     = false
+}
+
+# ---------- EKS ----------
+variable "eks_version" {
+  description = "표준 지원 중인 버전만 쓴다. 확장 지원 버전은 클러스터 요금이 6배(시간당 0.60 USD). 1.35 표준 지원 종료 2027-03-27"
+  type        = string
+  default     = "1.35"
+}
+
+variable "eks_public_endpoint_cidrs" {
+  description = "kubectl로 접속할 수 있는 IP 대역. 팀 IP만 넣는다"
+  type        = list(string)
+  nullable    = false
+  # 기본값 없음: 빠뜨리면 plan 전에 멈춘다. 빈 목록과 모든 IP도 막는다
+  validation {
+    condition     = length(var.eks_public_endpoint_cidrs) > 0 && alltrue([for c in var.eks_public_endpoint_cidrs : can(cidrhost(c, 0)) && !endswith(c, "/0")])
+    error_message = "팀 공인 IP를 하나 이상 CIDR로 넣는다(예: 203.0.113.10/32). 모든 IP(/0)는 쓸 수 없다."
+  }
+}
+
+variable "eks_viewer_principal_arns" {
+  description = "관측 화면(Grafana·Kibana·Phoenix)을 볼 팀원의 IAM 사용자·역할 ARN. 쿠버네티스 그룹 venfit-observability-viewers에만 넣는다(권한은 venfit-deploy). 계정 번호가 있으니 커밋하지 않는다"
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for a in var.eks_viewer_principal_arns : can(regex("^arn:aws:iam::[0-9]{12}:(user|role)/.+$", a))]) && length(distinct(var.eks_viewer_principal_arns)) == length(var.eks_viewer_principal_arns)
+    error_message = "IAM 사용자나 역할의 ARN만 쓸 수 있다(arn:aws:iam::<계정 번호>:user/<이름>). 같은 ARN을 두 번 넣지 않는다."
+  }
+}
+
+variable "node_instance_types" {
+  description = "Spot 노드 그룹 인스턴스 종류. Spot 확보를 위해 같은 크기 두 종류를 둔다"
+  type        = list(string)
+  default     = ["t3.large", "t3a.large"]
+}
+
+variable "node_on_demand_instance_types" {
+  # 앞에 둔 종류부터 쓴다. 서울 b 영역에는 t3a.large가 없어(2026-12-29 조회) t3.large를 뒤에 둔다. 없으면 2주차에 b에 노드가 뜨지 않는다
+  description = "온디맨드 노드 그룹 인스턴스 종류. 비용 절감으로 t3a.large를 먼저, 없는 영역은 t3.large(같은 2 vCPU·8 GiB). 바꾸면 노드 그룹이 다시 만들어진다"
+  type        = list(string)
+  default     = ["t3a.large", "t3.large"]
+}
+
+variable "node_root_volume_gb" {
+  description = "노드 루트 디스크(gp3) 크기 GiB. 사용 신청서 v17 기준 30"
+  type        = number
+  default     = 30
+}
+
+variable "node_min" {
+  description = "밤·주말에 0대까지 내리므로 0"
+  type        = number
+  default     = 0
+}
+
+variable "node_max" {
+  description = "노드 그룹마다 최대 수. 근무시간 노드 수(local.node_count = 6)보다 작으면 안 된다"
+  type        = number
+  default     = 6
+}
+
+variable "install_k8s_addons" {
+  description = "클러스터를 먼저 만들고, 두 번째 apply에서 true로 바꿔 ALB 컨트롤러·External Secrets를 설치. 20_apply.sh가 단계마다 정한다"
+  type        = bool
+  nullable    = false
+  # 기본값 없음: 빠뜨리면 설치된 애드온을 지우게 되므로 plan 전에 멈춘다
+}
+
+# ---------- 어느 계정에서나 만들고 지우기 (사전 점검, 1/23 삭제) ----------
+variable "secret_recovery_window_days" {
+  description = "Secrets Manager 비밀 값 삭제 대기 기간(일). 0이면 바로 지워 같은 이름으로 다시 만들 수 있다(작업 지시 v6). 7~30으로 늘리면 실수로 지운 값을 되살릴 수 있다"
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.secret_recovery_window_days == 0 || (var.secret_recovery_window_days >= 7 && var.secret_recovery_window_days <= 30)
+    error_message = "0 또는 7~30만 쓸 수 있다."
+  }
+}
+
+variable "force_destroy_data" {
+  description = "destroy 때 S3 객체·ECR 이미지·Backup 복구 지점이 남아 있어도 지운다. 사전 점검과 1/23 삭제 직전에만 true"
+  type        = bool
+  default     = false
+}
+
+# ---------- 비용 ----------
+variable "enable_budget" {
+  description = "월 예산과 경보 메일(AWS Budgets)을 만든다. 조직의 관리 계정이 막아 둔 계정(교육용 계정)은 만들 수 없어 false"
+  type        = bool
+  default     = true
+}
+
+variable "budget_limit_usd" {
+  description = "월 예산(USD). 환경마다 envs/<환경>.tfvars에서 정한다: 교육용 계정(edu) 270(사용 신청서 v21 227.58 USD, 1/12~1/22), 사전 점검(precheck) 20"
+  type        = number
+  default     = 270
+}
+
+variable "budget_alert_thresholds" {
+  description = "실제 금액이 예산의 몇 %를 넘으면 메일을 보낼지. 예측 100% 알림은 따로 하나 더 있다(예산 하나에 알림 5개까지)"
+  type        = list(number)
+  default     = [50, 80, 100]
+
+  validation {
+    condition     = length(var.budget_alert_thresholds) <= 4 && alltrue([for t in var.budget_alert_thresholds : t > 0])
+    error_message = "알림 비율은 4개 이하, 0보다 커야 한다(예측 100% 알림을 합쳐 5개 한도)."
+  }
+}
+
+variable "budget_emails" {
+  description = "예산 경보를 받을 메일(공개 로그에 나오지 않게 sensitive)"
+  type        = list(string)
+  default     = []
+  nullable    = false
+  sensitive   = true
+  # enable_budget = true인데 비어 있으면 경보가 사라지므로 plan 전에 멈춘다
+  validation {
+    condition     = (!var.enable_budget || length(var.budget_emails) > 0) && alltrue([for m in var.budget_emails : can(regex("^[^@[:space:]]+@[^@[:space:]]+$", m))])
+    error_message = "예산 경보를 받을 메일을 하나 이상 넣는다. 예산을 만들 수 없는 계정이면 enable_budget = false로 둔다."
+  }
 }
 
 variable "log_retention_days" {
