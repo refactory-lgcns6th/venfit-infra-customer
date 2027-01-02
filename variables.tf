@@ -334,6 +334,18 @@ variable "budget_emails" {
   }
 }
 
+variable "audit_retention_days" {
+  description = "감사 로그 S3 버킷 보관 기간(일). 요구사항 NFR-RET-001·ISO-001 가정값 1년"
+  type        = number
+  default     = 365
+}
+
+variable "es_snapshot_retention_days" {
+  description = "Elasticsearch 스냅샷 버킷에서 객체를 지우는 기간(일). 스냅샷 정책(SLM) 보관 기간과 같게 둔다"
+  type        = number
+  default     = 30
+}
+
 variable "log_retention_days" {
   description = "CloudWatch 로그 그룹 보관 기간(일): VPC 흐름 로그, EKS 제어부, CloudTrail 사본. 운영 로그 30일(NFR-RET-001 가정값)"
   type        = number
