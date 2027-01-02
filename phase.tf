@@ -25,4 +25,8 @@ locals {
   phase2 = var.phase == 2
 
   nat_per_az = local.phase2
+
+  node_count           = 6 # 근무시간 노드 수(영역마다 2대)
+  node_spot_count      = local.phase2 ? 0 : local.node_count
+  node_on_demand_count = local.phase2 ? local.node_count : 0
 }
