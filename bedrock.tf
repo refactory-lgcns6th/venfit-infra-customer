@@ -14,7 +14,8 @@
 # 계정 연결 뒤 실제 호출로 확인하고(사전 점검 30_verify.sh), 필요 없는 허용은 줄인다.
 
 locals {
-  bedrock_global = var.bedrock_inference_mode == "global"
+  bedrock_actions = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+  bedrock_global  = var.bedrock_inference_mode == "global"
 
   # LLM 허용 목록: 기본 모델 + 장애 대체 모델
   bedrock_allowed_ids = distinct(concat(var.bedrock_model_ids, var.bedrock_fallback_model_ids))
@@ -36,6 +37,14 @@ locals {
 
   # 임베딩 모델: 추론 모드와 상관없이 서울 리전 안 기반 모델
   bedrock_embedding_model_arn = "arn:aws:bedrock:${var.region}::foundation-model/${var.bedrock_embedding_model_id}"
+
+  bedrock_app_profile_arns = [for p in aws_bedrock_inference_profile.app : p.arn]
+
+  # 기반 모델 호출을 허용하는 프로필 조건(global): global 프로필 + 그것을 복사한 애플리케이션 프로필
+  bedrock_global_profile_condition = local.bedrock_global ? concat(
+    values(local.bedrock_global_profiles),
+    local.bedrock_app_profile_arns,
+  ) : []
 }
 
 resource "aws_bedrock_inference_profile" "app" {
