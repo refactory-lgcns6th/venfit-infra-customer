@@ -62,10 +62,93 @@ variable "onprem_cidr" {
   default     = "10.40.0.0/16"
 }
 
+variable "enable_vpn_tunnel_logs" {
+  description = "VPN 터널 로그(IKE·IPsec 협상, 끊김 이유)를 CloudWatch Logs에 남긴다(보관 log_retention_days)"
+  type        = bool
+  default     = true
+}
+
 variable "enable_vpn_probe" {
   description = "사전 점검 전용: 고객사 VPC 프라이빗 서브넷에 VPN 시험용 작은 EC2(t3.micro, 8080 응답)를 만든다. EKS 없이 VPN 양쪽 방향을 시험한다(scripts/precheck/35_vpn_lab.sh)"
   type        = bool
   default     = false
+}
+
+variable "customer_gateway_ip" {
+  description = "실제 고객사 VPN 장비의 공인 IP. 시연이면 비워 두고 시연 EC2의 EIP를 쓴다"
+  type        = string
+  default     = ""
+}
+
+variable "demo_instance_type" {
+  description = "시연 EC2 크기. VPN 장비 + ERP 2종(도담·VDF) + Keycloak + 메일 서버를 함께 돌린다. 작업 지시 v9 비용 절감으로 t3.medium(2 vCPU·4 GiB)"
+  type        = string
+  default     = "t3.medium"
+}
+
+variable "demo_erp_images" {
+  description = "가상 고객사 ERP 이미지(키: dodam, vdf). 비우면 venfit-mock-erp/mock_companies에서 그 회사 서비스를 빌드한다. 이미지는 demo_erp_ports의 포트로 API를 연다고 본다"
+  type        = map(string)
+  default     = { dodam = "", vdf = "" }
+
+  validation {
+    condition     = length(setsubtract(keys(var.demo_erp_images), ["dodam", "vdf"])) == 0
+    error_message = "demo_erp_images 키는 dodam, vdf만 쓴다."
+  }
+}
+
+variable "demo_erp_ports" {
+  description = "벤핏 VPC에서 열 ERP API 포트 (venfit-mock-erp 기준: 도담 8201 /erp, VDF 8101 /api). 직원용 화면(8200, 8100)은 열지 않고 SSM 포트 포워딩으로 본다"
+  type        = map(number)
+  default     = { dodam = 8201, vdf = 8101 }
+}
+
+variable "demo_erp_repo_url" {
+  description = "시연 ERP 코드 저장소 (venfit-mock-erp, 공개). EC2가 첫 부팅 때 받는다"
+  type        = string
+  default     = "https://github.com/refactory-lgcns6th/venfit-mock-erp.git"
+}
+
+variable "demo_erp_git_ref" {
+  description = "시연 ERP 커밋(또는 태그). 바꾸면 시연 EC2를 새로 만든다. 기본은 2027-01-01 main 병합 커밋(PR #145까지)"
+  type        = string
+  default     = "00cc893a07bcb27aaaf63f61097dc026c8bf85b8"
+}
+
+variable "demo_erp_seed_data" {
+  description = "시연 ERP를 시연 데이터(PR-1042 등)와 함께 시작한다 (MOCK_ERP_DEMO=1, 볼륨이 비어 있을 때만)"
+  type        = bool
+  default     = true
+}
+
+variable "keycloak_image" {
+  description = "시연용 Keycloak 이미지 (quay.io에서 확인한 태그)"
+  type        = string
+  default     = "quay.io/keycloak/keycloak:26.8.2"
+}
+
+variable "demo_realm_repo_raw_url" {
+  description = "시연 Keycloak realm 파일을 받는 곳(sso, 공개). 뒤에 /<커밋>/realm-venfit-demo.json 이 붙는다"
+  type        = string
+  default     = "https://raw.githubusercontent.com/refactory-lgcns6th/sso"
+}
+
+variable "demo_realm_git_ref" {
+  description = "시연 Keycloak realm 파일의 sso 커밋. 바꾸면 시연 EC2를 새로 만든다"
+  type        = string
+  default     = "7faae24166dca0efdebe97f30dbe14b4501c3f53"
+}
+
+variable "mail_server_image" {
+  description = "시연 메일 서버(회사 메일 역할) 이미지. Mailpit: SMTP와 조회 API(웹 화면과 같은 포트)"
+  type        = string
+  default     = "axllent/mailpit:v1.35.1"
+}
+
+variable "keycloak_port" {
+  description = "시연 Keycloak HTTPS 포트. venfit-deploy 네트워크 정책(backend-to-keycloak)과 같은 값"
+  type        = number
+  default     = 8443
 }
 
 # ---------- EKS ----------
