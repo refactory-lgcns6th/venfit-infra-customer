@@ -459,7 +459,7 @@ Aurora는 **중지된 클러스터에 인스턴스를 더할 수 없다.** 그�
   gh api repos/refactory-lgcns6th/venfit-infra-customer/actions/oidc/customization/sub --jq .sub_claim_prefix
   ```
 - Actions에는 plan·apply 작업이 없다. apply는 PC에서만 한다(위 `make precheck-apply` 안내).
-- **main은 PR로만 바뀐다.** 자동 검사 `check`, `pr-rules`와 리뷰 승인 1명이 필수이고, 리뷰 대화를 모두 해결해야 병합할 수 있다. Environment 승인자 지정은 아직 걸지 않았다.
+- **main은 PR로만 바뀐다.** 자동 검사 `check`, `pr-rules`, `self-review`와 리뷰 승인 1명이 필수이고, 리뷰 대화를 모두 해결해야 병합할 수 있다. Environment 승인자 지정은 아직 걸지 않았다.
 - 배포 레포 venfit-deploy와 venfit-infra-central도 main에 자동 검사가 필수로 걸려 있다.
 
 ## 계정 연결 전에도 되는 것
